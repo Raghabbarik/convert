@@ -231,6 +231,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [statusMessage, setStatusMessage] = useState('Processing...');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ResultPayload | null>(null);
+  const [showSuccessModal, setShowSuccessModal] = useState(true);
   const [isDragActive, setIsDragActive] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1385,6 +1386,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     setResult(null);
     setPageGridItems([]);
     setImagePreviewUrl(null);
+    setShowSuccessModal(true);
   };
 
   // Render Idle State (Drop zone + Settings)
@@ -2912,10 +2914,169 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
   // Render Success State (DIRECT DOWNLOAD vs ZIP CHOICE - Request 1)
   const renderSuccessState = () => {
+    const downloadFileUrl = result?.directDownloadUrl || result?.url || '';
+    const downloadFileName = result?.directDownloadName || result?.name || 'converted-file';
+
+    const hasSavings = result?.originalSize && result?.newSize && result.newSize < result.originalSize;
+    const savingsPercentage = hasSavings
+      ? Math.round(((result!.originalSize! - result!.newSize!) / result!.originalSize!) * 100)
+      : null;
+
+    // FRONT-OF-THE-SCREEN MODAL OVERLAY (Shows immediately in front of user on screen!)
+    const renderFrontModal = () => {
+      if (!showSuccessModal) return null;
+
+      return (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="relative w-full max-w-md sm:max-w-lg bg-card border-2 border-emerald-500/50 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 text-center max-h-[90vh] overflow-y-auto">
+            {/* Close Button (X) */}
+            <button
+              onClick={() => setShowSuccessModal(false)}
+              className="absolute top-4 right-4 w-9 h-9 rounded-full bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
+              title="Dismiss popup to view page details"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            {/* Success Icon */}
+            <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-inner">
+              <CheckCircle2 className="w-10 h-10" />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+                <span>Completed Successfully!</span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-bold font-headline text-foreground">
+                {tool.slug === 'certificate-generator' ? 'Certificate Ready!' : 'Your File is Ready!'}
+              </h3>
+              <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mx-auto">
+                Tap below to download your completed file directly to your device.
+              </p>
+            </div>
+
+            {/* Savings pill if reduced */}
+            {hasSavings && (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-semibold text-xs border border-emerald-500/20">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Reduced by {savingsPercentage}% ({formatBytes(result!.originalSize!)} → {formatBytes(result!.newSize!)})</span>
+              </div>
+            )}
+
+            {/* File Details Box */}
+            <div className="p-4 rounded-2xl bg-muted/50 border border-border/80 text-left space-y-1.5">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5 text-primary" /> Generated File:
+              </span>
+              <div className="font-mono text-xs sm:text-sm font-bold text-foreground break-all">
+                {downloadFileName}
+              </div>
+              {result?.newSize && (
+                <div className="text-[11px] text-muted-foreground">
+                  Size: <span className="font-semibold text-foreground">{formatBytes(result.newSize)}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Certificate QR preview if certificate */}
+            {tool.slug === 'certificate-generator' && certPreviewQr && (
+              <div className="p-3 bg-muted/40 border border-border/60 rounded-2xl max-w-xs mx-auto text-center space-y-1.5">
+                <img src={certPreviewQr} alt="Verification QR" className="w-28 h-28 mx-auto rounded-xl p-1 bg-white border" />
+                <p className="text-[11px] font-mono text-muted-foreground">{certNumber}</p>
+              </div>
+            )}
+
+            {/* FRONT OF SCREEN ACTION BUTTONS */}
+            <div className="space-y-2.5 pt-1">
+              {/* PRIMARY DOWNLOAD BUTTON */}
+              <Button
+                size="lg"
+                onClick={() => triggerDownload(downloadFileUrl, downloadFileName)}
+                className="w-full gap-2 h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md rounded-2xl min-h-[48px]"
+              >
+                <Download className="w-5 h-5" />
+                <span>Download {downloadFileName} 📥</span>
+              </Button>
+
+              {/* SAVE / SHARE TO PHONE */}
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                onClick={() => handleShareToDevice(downloadFileUrl, downloadFileName)}
+                className="w-full gap-2 h-11 font-semibold text-xs border-primary/40 text-primary hover:bg-primary/10 rounded-2xl min-h-[44px]"
+              >
+                <Share2 className="w-4 h-4" />
+                <span>Save / Share to Phone</span>
+              </Button>
+
+              {/* OPEN IN BROWSER */}
+              <Button
+                type="button"
+                size="lg"
+                variant="outline"
+                onClick={() => window.open(downloadFileUrl, '_blank')}
+                className="w-full gap-2 h-11 font-semibold text-xs rounded-2xl min-h-[44px]"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Open in Browser</span>
+              </Button>
+
+              {/* IF CERTIFICATE: VERIFY LINK */}
+              {tool.slug === 'certificate-generator' && certVerifyUrl && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  asChild
+                  className="w-full gap-2 h-11 font-semibold text-xs rounded-2xl min-h-[44px]"
+                >
+                  <a href={certVerifyUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-4 h-4" />
+                    Verify Certificate Authenticity
+                  </a>
+                </Button>
+              )}
+
+              {/* ZIP DOWNLOAD (if available) */}
+              {result?.zipUrl && (
+                <Button
+                  size="lg"
+                  variant="secondary"
+                  onClick={() => triggerDownload(result.zipUrl!, result.zipName || 'archive.zip')}
+                  className="w-full gap-2 h-11 font-semibold text-xs rounded-2xl min-h-[44px]"
+                >
+                  <FileArchive className="w-4 h-4" />
+                  <span>Download All as ZIP Archive</span>
+                </Button>
+              )}
+
+              {/* CONVERT ANOTHER / CLOSE BUTTON */}
+              <div className="pt-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setShowSuccessModal(false);
+                    reset();
+                  }}
+                  className="w-full text-xs text-muted-foreground hover:text-foreground gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Convert Another Document</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
     // If shareable URL tool
     if (result?.isShareableUrl) {
       return (
-        <Card className="border-border/80 shadow-lg">
+        <>
+          {renderFrontModal()}
+          <Card className="border-border/80 shadow-lg">
           <CardContent className="p-8 space-y-6 text-center">
             <div className="w-16 h-16 rounded-full bg-green-500/10 text-green-600 flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-10 h-10" />
@@ -2944,12 +3105,15 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             </Button>
           </CardContent>
         </Card>
-      );
-    }
+      </>
+    );
+  }
 
-    // If Certificate Generator tool
-    if (tool.slug === 'certificate-generator') {
-      return (
+  // If Certificate Generator tool
+  if (tool.slug === 'certificate-generator') {
+    return (
+      <>
+        {renderFrontModal()}
         <Card className="border-border/80 shadow-lg">
           <CardContent className="p-8 space-y-6 text-center">
             <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
@@ -3013,16 +3177,13 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             </div>
           </CardContent>
         </Card>
-      );
-    }
+      </>
+    );
+  }
 
-    // Savings badge calculation
-    const hasSavings = result?.originalSize && result?.newSize && result.newSize < result.originalSize;
-    const savingsPercentage = hasSavings
-      ? Math.round(((result!.originalSize! - result!.newSize!) / result!.originalSize!) * 100)
-      : null;
-
-    return (
+  return (
+    <>
+      {renderFrontModal()}
       <Card className="border-border/80 shadow-lg">
         <CardContent className="p-8 space-y-6 text-center">
           <div className="w-16 h-16 rounded-full bg-green-500/10 text-green-600 flex items-center justify-center mx-auto">
@@ -3195,6 +3356,18 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <RotateCcw className="w-4 h-4 shrink-0" />
               <span>Convert Another</span>
             </Button>
+
+            {!showSuccessModal && (
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => setShowSuccessModal(true)}
+                className="w-full sm:w-auto font-semibold gap-2 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 min-h-[48px]"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>Open Download Window 📥</span>
+              </Button>
+            )}
           </div>
 
           {/* Phone & Browser Download Helper Card */}
@@ -3209,8 +3382,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
           </div>
         </CardContent>
       </Card>
-    );
-  };
+    </>
+  );
+};
 
   // Render Error State
   const renderErrorState = () => (
