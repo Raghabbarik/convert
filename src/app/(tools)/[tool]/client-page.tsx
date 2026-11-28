@@ -208,8 +208,10 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [imageOutputFormat, setImageOutputFormat] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/jpeg');
   const [imageOutputScale, setImageOutputScale] = useState(2.0);
 
-  // Scanning mode toggle
-  const [scannerMode, setScannerMode] = useState<'upload' | 'camera'>('upload');
+  // Scanning mode toggle (defaults to camera when opening Scan to PDF)
+  const [scannerMode, setScannerMode] = useState<'upload' | 'camera'>(
+    tool.slug === 'scan-to-pdf' ? 'camera' : 'upload'
+  );
 
   // Execution states
   const [conversionState, setConversionState] = useState<ConversionState>('idle');

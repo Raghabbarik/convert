@@ -389,25 +389,25 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
               </Button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
               {relatedTools.map(rel => {
                 const RelIcon = iconMap[rel.iconName];
                 return (
                   <Link href={`/${rel.slug}`} key={rel.slug} className="group">
                     <Card className="h-full border-border/60 hover:border-primary/50 hover:shadow-md transition-all">
-                      <CardContent className="p-4 flex flex-col justify-between h-full">
-                        <div className="flex items-center gap-3 mb-2">
+                      <CardContent className="p-3 sm:p-4 flex flex-col justify-between h-full">
+                        <div className="flex items-center gap-2.5 sm:gap-3 mb-1.5 sm:mb-2">
                           <div
-                            className="w-9 h-9 rounded-lg flex items-center justify-center text-white shrink-0 group-hover:scale-105 transition-transform"
+                            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-white shrink-0 group-hover:scale-105 transition-transform"
                             style={{ backgroundColor: rel.color }}
                           >
                             <RelIcon className="w-4 h-4" />
                           </div>
-                          <span className="font-semibold text-sm group-hover:text-primary transition-colors line-clamp-1">
+                          <span className="font-semibold text-xs sm:text-sm group-hover:text-primary transition-colors line-clamp-1">
                             {rel.name}
                           </span>
                         </div>
-                        <p className="text-[11px] text-muted-foreground line-clamp-2">
+                        <p className="text-[10px] sm:text-[11px] text-muted-foreground line-clamp-2">
                           {rel.description}
                         </p>
                       </CardContent>

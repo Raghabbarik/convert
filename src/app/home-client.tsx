@@ -297,7 +297,7 @@ export function HomeClient() {
 
           {/* Tools Grid */}
           {tools.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-6">
               {tools.map(tool => {
                 const Icon = iconMap[tool.iconName];
                 const isPopular = popularSlugs.has(tool.slug);
@@ -305,43 +305,43 @@ export function HomeClient() {
                 return (
                   <Link href={`/${tool.slug}`} key={tool.slug} className="group">
                     <Card className="h-full border-border/60 hover:border-primary/50 hover:shadow-lg transition-all duration-300 flex flex-col bg-card hover:-translate-y-1">
-                      <CardContent className="p-5 flex flex-col flex-grow justify-between">
+                      <CardContent className="p-3 sm:p-5 flex flex-col flex-grow justify-between">
                         <div>
                           {/* Top Card Bar with Icon and Badges */}
-                          <div className="flex items-start justify-between mb-4">
+                          <div className="flex items-start justify-between mb-2.5 sm:mb-4">
                             <div
-                              className="w-12 h-12 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-sm"
+                              className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-sm shrink-0"
                               style={{ backgroundColor: tool.color }}
                             >
-                              <Icon className="w-6 h-6 text-white" />
+                              <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                             </div>
 
                             <div className="flex items-center gap-1">
                               {isPopular && (
-                                <Badge variant="secondary" className="text-[10px] px-1.5 py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 font-medium">
+                                <Badge variant="secondary" className="text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 font-medium">
                                   Popular
                                 </Badge>
                               )}
-                              <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 text-muted-foreground">
+                              <Badge variant="outline" className="hidden sm:inline-flex text-[10px] px-1.5 py-0.5 text-muted-foreground">
                                 {tool.category.replace(' PDF', '')}
                               </Badge>
                             </div>
                           </div>
 
                           {/* Tool Name and Description */}
-                          <h3 className="font-bold text-base mb-1.5 group-hover:text-primary transition-colors flex items-center justify-between">
-                            <span>{tool.name}</span>
-                            <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all text-primary" />
+                          <h3 className="font-bold text-xs sm:text-base mb-1 sm:mb-1.5 group-hover:text-primary transition-colors flex items-center justify-between leading-snug">
+                            <span className="line-clamp-1">{tool.name}</span>
+                            <ChevronRight className="hidden sm:inline-block w-4 h-4 opacity-0 group-hover:opacity-100 -translate-x-1 group-hover:translate-x-0 transition-all text-primary shrink-0" />
                           </h3>
-                          <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                          <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-2 leading-relaxed">
                             {tool.description}
                           </p>
                         </div>
 
                         {/* Bottom Tag */}
-                        <div className="pt-4 mt-3 border-t border-border/40 flex items-center justify-between text-[11px] text-muted-foreground/80">
-                          <span>Instant processing</span>
-                          <span className="font-semibold text-primary group-hover:underline">Use Tool →</span>
+                        <div className="pt-2 sm:pt-4 mt-2 sm:mt-3 border-t border-border/40 flex items-center justify-between text-[10px] sm:text-[11px] text-muted-foreground/80">
+                          <span className="hidden sm:inline">Instant processing</span>
+                          <span className="font-semibold text-primary group-hover:underline text-[10px] sm:text-xs ml-auto">Use Tool →</span>
                         </div>
                       </CardContent>
                     </Card>
