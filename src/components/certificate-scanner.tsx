@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   CameraOff,
   Lock,
+  Download,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -48,6 +49,7 @@ export function CertificateScanner({
   const [isBlocked, setIsBlocked] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scannedResult, setScannedResult] = useState<string | null>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [showUnblockGuide, setShowUnblockGuide] = useState(false);
@@ -137,7 +139,6 @@ export function CertificateScanner({
       isStartingRef.current = true;
       setIsStarting(true);
       setCameraError(null);
-      setScannedResult(null);
 
       try {
         if (scannerRef.current) {
@@ -273,19 +274,16 @@ export function CertificateScanner({
     setIsBlocked(false);
 
     try {
-      // Direct call to getUserMedia inside trusted user gesture triggers native browser prompt!
       if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const tempStream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false,
         });
-        // Stop the temp stream immediately so Html5Qrcode can bind to the camera cleanly
         tempStream.getTracks().forEach((track) => track.stop());
       }
 
       setHasPermission(true);
       setIsBlocked(false);
-      // Now start the QR scanner immediately
       await startScanner('environment');
     } catch (err: any) {
       console.error('Permission request failed:', err);
@@ -330,7 +328,6 @@ export function CertificateScanner({
             if (status.state === 'granted') {
               setHasPermission(true);
               setIsBlocked(false);
-              // Safe to auto-start because permission is already granted by user
               if (autoStart) {
                 startScanner('environment');
               }
@@ -338,7 +335,6 @@ export function CertificateScanner({
               setIsBlocked(true);
               setHasPermission(false);
             } else {
-              // 'prompt' - user has not been asked yet, wait for user click to avoid silent block
               setHasPermission(false);
               setIsBlocked(false);
             }
@@ -354,9 +350,7 @@ export function CertificateScanner({
               }
             };
           })
-          .catch(() => {
-            // Permissions query not supported (e.g. older iOS Safari), keep default prompt state
-          });
+          .catch(() => {});
       } catch {}
     }
 
@@ -420,6 +414,73 @@ export function CertificateScanner({
     (scannedResult.includes('/verify?') ||
       (scannedResult.includes('data=') && scannedResult.includes('sig=')));
 
+  // Direct Download File / Link Handler
+  const handleDownload = async () => {
+    if (!scannedResult) return;
+    setIsDownloading(true);
+
+    try {
+      // If it is plain text, download as a text file
+      if (!isUrl) {
+        const blob = new Blob([scannedResult], { type: 'text/plain;charset=utf-8' });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `qr-result-${Date.now()}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+        toast({ title: 'Downloaded text file successfully!' });
+        setIsDownloading(false);
+        return;
+      }
+
+      // If it's a URL: attempt fetching blob for clean browser download into Downloads folder
+      let suggestedFilename = fullUrl.split('/').pop()?.split('?')[0] || 'scanned-download';
+      if (!suggestedFilename.includes('.')) {
+        suggestedFilename = `${suggestedFilename}.html`;
+      }
+
+      try {
+        const res = await fetch(fullUrl, { mode: 'cors' });
+        if (res.ok) {
+          const blob = await res.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = suggestedFilename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(blobUrl);
+          toast({ title: 'Download completed in Chrome!' });
+          setIsDownloading(false);
+          return;
+        }
+      } catch (e) {
+        // Fallback for CORS restricted origins: trigger browser direct download
+      }
+
+      // Universal browser download trigger
+      const a = document.createElement('a');
+      a.href = fullUrl;
+      a.download = suggestedFilename;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      toast({ title: 'Opening download link in Chrome...' });
+    } catch (err: any) {
+      console.error('Download error:', err);
+      // Fallback: window.open
+      window.open(fullUrl, '_blank');
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   return (
     <div className={className}>
       {/* Hidden file inputs: OS-native camera capture (100% permission-free) */}
@@ -450,7 +511,7 @@ export function CertificateScanner({
             Point Camera at Any QR Code
           </h3>
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-            Scans automatically in real time and displays the decoded link immediately.
+            Scans automatically in real time and displays the decoded link immediately in front of your screen.
           </p>
         </div>
 
@@ -638,86 +699,6 @@ export function CertificateScanner({
           </div>
         )}
 
-        {/* INSTANT SCANNED RESULT CARD (Directly displays the link on screen!) */}
-        {scannedResult && (
-          <div className="p-5 rounded-2xl bg-emerald-500/10 border-2 border-emerald-500/40 text-left max-w-md mx-auto space-y-3 shadow-md animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
-              <span>QR Code Scanned Successfully!</span>
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                <LinkIcon className="w-3.5 h-3.5 text-primary" /> Decoded Link / Result:
-              </span>
-              <div className="p-3 rounded-xl bg-background border border-border/80 font-mono text-xs break-all text-foreground select-all max-h-32 overflow-y-auto font-medium">
-                {scannedResult}
-              </div>
-            </div>
-
-            {/* Quick Action Buttons */}
-            <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-              {/* If it's a URL: Open Link Directly */}
-              {isUrl && (
-                <Button
-                  size="sm"
-                  asChild
-                  className="w-full sm:w-auto flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9"
-                >
-                  <a href={fullUrl} target="_blank" rel="noopener noreferrer">
-                    Open Link Directly <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                </Button>
-              )}
-
-              {/* If it is a certificate verification link */}
-              {isCertificateUrl && (
-                <Button
-                  size="sm"
-                  variant="default"
-                  onClick={() => {
-                    let navUrl = scannedResult;
-                    if (navUrl.startsWith('http://') || navUrl.startsWith('https://')) {
-                      const u = new URL(navUrl);
-                      navUrl = `/verify${u.search}`;
-                    }
-                    router.push(navUrl);
-                  }}
-                  className="w-full sm:w-auto flex-1 gap-1.5 text-xs h-9 bg-primary text-primary-foreground font-semibold"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" /> Verify Certificate
-                </Button>
-              )}
-
-              {/* Copy Link Button */}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  navigator.clipboard.writeText(scannedResult);
-                  toast({ title: 'Link copied to clipboard!' });
-                }}
-                className="w-full sm:w-auto flex-1 gap-1.5 text-xs h-9 border-border/80"
-              >
-                <Copy className="w-3.5 h-3.5" /> Copy Link
-              </Button>
-
-              {/* Scan Another Button */}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setScannedResult(null);
-                  requestCameraPermissionAndStart();
-                }}
-                className="text-xs h-9 text-muted-foreground hover:text-foreground"
-              >
-                <RefreshCw className="w-3.5 h-3.5 mr-1" /> Scan Another
-              </Button>
-            </div>
-          </div>
-        )}
-
         {/* PRIMARY CAPTURE OPTIONS */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1 max-w-md mx-auto">
           {/* Native Phone Camera (100% Works even when browser live camera is blocked) */}
@@ -745,6 +726,112 @@ export function CertificateScanner({
           </Button>
         </div>
       </div>
+
+      {/* ========================================================================= */}
+      {/* 🌟 FRONT-OF-THE-SCREEN MODAL OVERLAY (Shows directly in front of the screen!) 🌟 */}
+      {/* ========================================================================= */}
+      {scannedResult && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="relative w-full max-w-md bg-card border-2 border-emerald-500/50 rounded-3xl p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200 text-left">
+            {/* Header: Badge & Close Button */}
+            <div className="flex items-center justify-between">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>QR Code Scanned Successfully!</span>
+              </div>
+              <button
+                onClick={() => {
+                  setScannedResult(null);
+                  requestCameraPermissionAndStart();
+                }}
+                className="w-8 h-8 rounded-full bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground flex items-center justify-center transition-colors"
+                title="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Scanned Link / Content Card */}
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 uppercase tracking-wider">
+                <LinkIcon className="w-3.5 h-3.5 text-primary" /> Scanned Link / Content:
+              </span>
+              <div className="p-3.5 rounded-2xl bg-muted/60 border border-border/80 font-mono text-xs break-all text-foreground select-all max-h-36 overflow-y-auto leading-relaxed font-semibold shadow-inner">
+                {scannedResult}
+              </div>
+            </div>
+
+            {/* Direct Action Buttons: Download, Open, Copy */}
+            <div className="space-y-2.5 pt-1">
+              {/* BUTTON 1: Click Link & Download directly */}
+              <Button
+                onClick={handleDownload}
+                disabled={isDownloading}
+                className="w-full gap-2 h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md rounded-2xl"
+              >
+                <Download className="w-4 h-4" />
+                {isDownloading ? 'Downloading...' : 'Click to Download File / Link 📥'}
+              </Button>
+
+              {/* BUTTON 2: Open Link Directly in Chrome */}
+              {isUrl && (
+                <Button
+                  asChild
+                  variant="default"
+                  className="w-full gap-2 h-11 font-bold text-sm rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground"
+                >
+                  <a href={fullUrl} target="_blank" rel="noopener noreferrer">
+                    Open Link in Chrome <ExternalLink className="w-4 h-4" />
+                  </a>
+                </Button>
+              )}
+
+              {/* BUTTON 3: If official certificate, view verification details */}
+              {isCertificateUrl && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    let navUrl = scannedResult;
+                    if (navUrl.startsWith('http://') || navUrl.startsWith('https://')) {
+                      const u = new URL(navUrl);
+                      navUrl = `/verify${u.search}`;
+                    }
+                    router.push(navUrl);
+                  }}
+                  className="w-full gap-2 h-11 font-bold text-sm rounded-2xl"
+                >
+                  <ShieldCheck className="w-4 h-4 text-emerald-500" /> Verify Official Certificate
+                </Button>
+              )}
+
+              {/* BUTTONS: Copy Link & Scan Another in 2-column grid */}
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    navigator.clipboard.writeText(scannedResult);
+                    toast({ title: 'Link copied to clipboard!' });
+                  }}
+                  className="gap-1.5 text-xs h-10 border-border/80 rounded-xl"
+                >
+                  <Copy className="w-3.5 h-3.5" /> Copy Link
+                </Button>
+
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setScannedResult(null);
+                    requestCameraPermissionAndStart();
+                  }}
+                  className="gap-1.5 text-xs h-10 border-border/80 rounded-xl"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> Scan Another
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
