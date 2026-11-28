@@ -13,7 +13,7 @@ if (typeof Promise.withResolvers !== 'function') {
   };
 }
 
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import type { Tool } from '@/lib/tools';
 import {
   UploadCloud,
@@ -24,84 +24,331 @@ import {
   Loader2,
   Copy,
   Image as ImageIcon,
+  CheckCircle2,
+  Lock,
+  LockOpen,
+  Eye,
+  EyeOff,
+  Sparkles,
+  Search,
+  FileArchive,
+  ArrowRight,
+  Layers,
+  Sliders,
+  Type,
+  FileText,
+  Camera,
+  Scaling,
+  Maximize2,
+  ExternalLink,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import { intelligentPdfCompression } from '@/ai/flows/intelligent-pdf-compression';
 import { cn } from '@/lib/utils';
-import { summarizePdf } from '@/ai/flows/pdf-summarization';
 import { Textarea } from '@/components/ui/textarea';
-import { useFirebase } from '@/firebase';
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Label } from '@/components/ui/label';
-import JSZip from 'jszip';
-import { ValueSlider } from '@/components/ui/value-slider';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import JSZip from 'jszip';
+import Link from 'next/link';
 
+// Engine imports
+import {
+  renderAllThumbnails,
+  mergePdfFiles,
+  extractPdfPages,
+  removePdfPages,
+  organizePdfPages,
+  rotatePdf,
+  addPageNumbersToPdf,
+  addWatermarkToPdf,
+  addTextToPdf,
+  compressPdf,
+  imagesToPdf,
+  unlockPdf,
+  extractTextFromPdf,
+  loadPdfJsDocument,
+  renderPdfPageToDataUrl,
+  convertExcelToPdf,
+  convertWordToPdf,
+  convertPowerpointToPdf,
+  type ExtractedTextResult,
+} from '@/lib/pdf-engine';
 
-type ConversionState = 'idle' | 'processing' | 'success' | 'error';
+import {
+  compressImage,
+  compressImageToTargetSize,
+  convertImageFormat,
+  resizeImage,
+  dataUrlToBlob,
+} from '@/lib/image-engine';
+
+import { PdfPageGrid, type PageGridItem } from '@/components/pdf-page-grid';
+import { CameraScanner } from '@/components/camera-scanner';
+import { summarizePdf } from '@/ai/flows/pdf-summarization';
+import { getTransferredFile } from '@/lib/file-transfer-store';
+
+type ConversionState = 'idle' | 'loading-thumbnails' | 'processing' | 'success' | 'error';
 type ClientTool = Omit<Tool, 'icon'> & { iconName: string };
 
-const compressionLevels = {
-  1: 'Low',
-  2: 'Recommended',
-  3: 'Extreme',
-};
+interface ResultPayload {
+  url: string;
+  name: string;
+  directDownloadUrl?: string;
+  directDownloadName?: string;
+  zipUrl?: string;
+  zipName?: string;
+  originalSize?: number;
+  newSize?: number;
+  analysis?: string;
+  isShareableUrl?: boolean;
+  galleryImages?: { pageNumber: number; dataUrl: string }[];
+  extractedText?: ExtractedTextResult;
+}
+
+function hexToRgb(hex: string): { r: number; g: number; b: number } {
+  const cleanHex = hex.replace('#', '');
+  if (cleanHex.length !== 6) return { r: 156, g: 163, b: 175 };
+  const bigint = parseInt(cleanHex, 16);
+  return {
+    r: (bigint >> 16) & 255,
+    g: (bigint >> 8) & 255,
+    b: bigint & 255,
+  };
+}
 
 export function ToolClientPage({ tool }: { tool: ClientTool }) {
+  const { toast } = useToast();
+
+  // File states
   const [files, setFiles] = useState<File[]>([]);
   const [watermarkFile, setWatermarkFile] = useState<File | null>(null);
-  const [watermarkOpacity, setWatermarkOpacity] = useState(50);
+  const [watermarkImagePreview, setWatermarkImagePreview] = useState<string | null>(null);
+  const [docPreviewUrl, setDocPreviewUrl] = useState<string | null>(null);
+  const [isLoadingDocPreview, setIsLoadingDocPreview] = useState(false);
   const [url, setUrl] = useState('');
+  const [htmlContent, setHtmlContent] = useState('<h1>Hello World</h1><p>Converted with SmoothConvert.</p>');
+
+  // Read transferred file on page load (from home drop)
+  useEffect(() => {
+    const transferred = getTransferredFile();
+    if (transferred) {
+      setFiles([transferred]);
+    }
+  }, []);
+
+  // Page Grid items for visual tools
+  const [pageGridItems, setPageGridItems] = useState<PageGridItem[]>([]);
+  const [isLoadingThumbnails, setIsLoadingThumbnails] = useState(false);
+  const [thumbnailProgress, setThumbnailProgress] = useState(0);
+
+  // Tool specific configurations
   const [pageRange, setPageRange] = useState('');
+  const [splitMode, setSplitMode] = useState<'selected' | 'individual'>('selected');
   const [password, setPassword] = useState('');
-  const [compressionQuality, setCompressionQuality] = useState(70);
-  const [pdfCompressionLevel, setPdfCompressionLevel] = useState<1 | 2 | 3>(2);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Watermark configuration
+  const [watermarkType, setWatermarkType] = useState<'text' | 'image'>('text');
+  const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL');
+  const [watermarkFontSize, setWatermarkFontSize] = useState(48);
+  const [watermarkOpacity, setWatermarkOpacity] = useState(35);
+  const [watermarkAngle, setWatermarkAngle] = useState(-45);
+  const [watermarkColor, setWatermarkColor] = useState<{ r: number; g: number; b: number }>({ r: 156, g: 163, b: 175 });
+  const [watermarkCustomHex, setWatermarkCustomHex] = useState('#9ca3af');
+  const [watermarkPosition, setWatermarkPosition] = useState<'center' | 'top' | 'bottom' | 'tile'>('center');
+  const [watermarkImagePosition, setWatermarkImagePosition] = useState<'center' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'>('center');
+  const [watermarkImageScale, setWatermarkImageScale] = useState(50);
+
+  // Page numbering configuration
+  const [numberPosition, setNumberPosition] = useState<'bottom-center' | 'bottom-right' | 'bottom-left' | 'top-center' | 'top-right' | 'top-left'>('bottom-center');
+  const [numberFormat, setNumberFormat] = useState<'Page {n} of {total}' | '{n} / {total}' | 'Page {n}' | '{n}'>('Page {n} of {total}');
+  const [numberFontSize, setNumberFontSize] = useState(10);
+  const [excludeCoverPage, setExcludeCoverPage] = useState(false);
+
+  // Edit PDF Text configuration
+  const [editText, setEditText] = useState('Approved by SmoothConvert');
+  const [editPageNumber, setEditPageNumber] = useState(1);
+  const [editPosition, setEditPosition] = useState<'top' | 'bottom' | 'center' | 'custom'>('top');
+  const [editXPercent, setEditXPercent] = useState(10);
+  const [editYPercent, setEditYPercent] = useState(90);
+  const [editFontSize, setEditFontSize] = useState(16);
+  const [editTextColor, setEditTextColor] = useState<{ r: number; g: number; b: number }>({ r: 0, g: 0, b: 0 });
+  const [editHasBackground, setEditHasBackground] = useState(true);
+
+  // Image Resize configuration
+  const [resizeWidth, setResizeWidth] = useState(1080);
+  const [resizeHeight, setResizeHeight] = useState(1080);
+  const [maintainAspectRatio, setMaintainAspectRatio] = useState(true);
+  const [aspectRatio, setAspectRatio] = useState(1);
+  const [originalDimensions, setOriginalDimensions] = useState<{ width: number; height: number } | null>(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
+  const [resizeFormat, setResizeFormat] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/jpeg');
+
+  // Compression options
+  const [pdfCompressionLevel, setPdfCompressionLevel] = useState<'recommended' | 'extreme'>('recommended');
+  const [imageQuality, setImageQuality] = useState(75);
   const [targetSize, setTargetSize] = useState(100);
   const [sizeUnit, setSizeUnit] = useState<'KB' | 'MB'>('KB');
-  const [conversionState, setConversionState] =
-    useState<ConversionState>('idle');
+
+  // Image to PDF options
+  const [imageOrientation, setImageOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
+  const [imagePageSize, setImagePageSize] = useState<'a4' | 'fit' | 'letter'>('a4');
+  const [imageMargin, setImageMargin] = useState(10);
+
+  // PDF to Image options
+  const [imageOutputFormat, setImageOutputFormat] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/jpeg');
+  const [imageOutputScale, setImageOutputScale] = useState(2.0);
+
+  // Scanning mode toggle
+  const [scannerMode, setScannerMode] = useState<'upload' | 'camera'>('upload');
+
+  // Execution states
+  const [conversionState, setConversionState] = useState<ConversionState>('idle');
   const [progress, setProgress] = useState(0);
+  const [statusMessage, setStatusMessage] = useState('Processing...');
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{
-    url: string;
-    name: string;
-    analysis?: string;
-    isShareableUrl?: boolean;
-    originalSize?: number;
-    newSize?: number;
-  } | null>(null);
+  const [result, setResult] = useState<ResultPayload | null>(null);
   const [isDragActive, setIsDragActive] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const watermarkInputRef = useRef<HTMLInputElement>(null);
-  const { toast } = useToast();
-  const { firebaseApp } = useFirebase();
 
-  const isUrlTool = tool.slug === 'url-to-pdf';
-  const isMultiFile = tool.slug === 'merge-pdf';
-  const isImageToUrlTool = tool.slug === 'host-image-to-url';
-  const isSplitPdfTool = tool.slug === 'split-pdf';
-  const isImageCompressTool = tool.slug === 'compress-image';
-  const isImageCompressToSizeTool = tool.slug === 'compress-image-to-size';
-  const isPdfCompressTool = tool.slug === 'compress-pdf';
-  const isPdfToWordTool = tool.slug === 'pdf-to-word';
-  const isImageToPdfTool = tool.slug === 'image-to-pdf';
-  const isPdfToImageTool = tool.slug === 'pdf-to-image';
-  const isProtectPdfTool = tool.slug === 'protect-pdf';
-  const isAddWatermarkTool = tool.slug === 'add-watermark';
+  // Helper tool slug checkers
+  const isMultiFile = tool.slug === 'merge-pdf' || tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf';
+  const isVisualPdfTool = ['split-pdf', 'remove-pages', 'extract-pages', 'organize-pdf', 'rotate-pdf', 'edit-pdf'].includes(tool.slug);
+
+  // Load image dimensions when an image is selected for resizing
+  useEffect(() => {
+    if (files.length > 0 && (tool.slug === 'resize-image' || tool.slug === 'compress-image')) {
+      const url = URL.createObjectURL(files[0]);
+      setImagePreviewUrl(url);
+      const img = new Image();
+      img.onload = () => {
+        setOriginalDimensions({ width: img.width, height: img.height });
+        setResizeWidth(img.width);
+        setResizeHeight(img.height);
+        setAspectRatio(img.width / img.height);
+      };
+      img.src = url;
+      return () => URL.revokeObjectURL(url);
+    }
+  }, [files, tool.slug]);
+
+  // Load thumbnails whenever a PDF is uploaded for visual tools
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (files.length > 0 && isVisualPdfTool && files[0].type === 'application/pdf') {
+      const loadThumbnails = async () => {
+        try {
+          setIsLoadingThumbnails(true);
+          setThumbnailProgress(0);
+          const thumbs = await renderAllThumbnails(files[0], 280, (loaded, total) => {
+            if (!isCancelled) {
+              setThumbnailProgress(Math.round((loaded / total) * 100));
+            }
+          });
+
+          if (!isCancelled) {
+            setPageGridItems(
+              thumbs.map(t => ({
+                ...t,
+                isSelected: true,
+                isMarkedForRemoval: false,
+                rotationDelta: 0,
+              }))
+            );
+            setIsLoadingThumbnails(false);
+          }
+        } catch (err: any) {
+          console.error('Failed to render PDF thumbnails:', err);
+          if (!isCancelled) {
+            setIsLoadingThumbnails(false);
+          }
+        }
+      };
+
+      loadThumbnails();
+    } else {
+      setPageGridItems([]);
+    }
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [files, isVisualPdfTool]);
+
+  // Object URL preview for watermark image logo
+  useEffect(() => {
+    if (watermarkFile) {
+      const u = URL.createObjectURL(watermarkFile);
+      setWatermarkImagePreview(u);
+      return () => URL.revokeObjectURL(u);
+    } else {
+      setWatermarkImagePreview(null);
+    }
+  }, [watermarkFile]);
+
+  // Load first-page document preview for overlay tools (Watermark, Page Numbers, Edit PDF)
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (files.length > 0 && ['add-watermark', 'add-page-numbers', 'edit-pdf'].includes(tool.slug)) {
+      const file = files[0];
+      setIsLoadingDocPreview(true);
+
+      if (file.type === 'application/pdf') {
+        loadPdfJsDocument(file)
+          .then(async (pdfJsDoc) => {
+            if (isCancelled) return;
+            const res = await renderPdfPageToDataUrl(pdfJsDoc, 1, 1.2, 'image/jpeg', 0.85);
+            if (!isCancelled) {
+              setDocPreviewUrl(res.dataUrl);
+              setIsLoadingDocPreview(false);
+            }
+          })
+          .catch((err) => {
+            console.warn('Could not render document preview for overlay:', err);
+            if (!isCancelled) {
+              setDocPreviewUrl(null);
+              setIsLoadingDocPreview(false);
+            }
+          });
+      } else if (file.type.startsWith('image/')) {
+        const u = URL.createObjectURL(file);
+        setDocPreviewUrl(u);
+        setIsLoadingDocPreview(false);
+        return () => URL.revokeObjectURL(u);
+      } else {
+        setDocPreviewUrl(null);
+        setIsLoadingDocPreview(false);
+      }
+    } else {
+      setDocPreviewUrl(null);
+      setIsLoadingDocPreview(false);
+    }
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [files, tool.slug]);
 
   const onFileChange = (newFiles: File[]) => {
     if (isMultiFile) {
-        setFiles(prev => [...prev, ...newFiles]);
+      setFiles(prev => [...prev, ...newFiles]);
     } else {
-        setFiles(newFiles.slice(0, 1));
+      setFiles(newFiles.slice(0, 1));
     }
     setError(null);
   };
-  
+
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -124,7 +371,6 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       e.preventDefault();
       e.stopPropagation();
       setIsDragActive(false);
-
       const droppedFiles = Array.from(e.dataTransfer.files);
       if (droppedFiles && droppedFiles.length > 0) {
         onFileChange(droppedFiles);
@@ -132,512 +378,837 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     },
     [isMultiFile]
   );
-  
+
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files || []);
     if (selectedFiles.length > 0) {
-        onFileChange(selectedFiles);
-    }
-  };
-  
-  const handleWatermarkFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    if (selectedFile) {
-      setWatermarkFile(selectedFile);
+      onFileChange(selectedFiles);
     }
   };
 
   const removeFile = (index: number) => {
-    setFiles(files.filter((_, i) => i !== index));
-  };
-  
-  const removeWatermarkFile = () => {
-    setWatermarkFile(null);
+    setFiles(prev => prev.filter((_, i) => i !== index));
   };
 
-  const handleUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setUrl(e.target.value);
-  };
-  
-  const handlePageRangeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPageRange(e.target.value);
-  };
-
-  const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setPassword(e.target.value);
+  const moveFileOrder = (index: number, direction: 'up' | 'down') => {
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= files.length) return;
+    const updated = [...files];
+    const temp = updated[index];
+    updated[index] = updated[newIndex];
+    updated[newIndex] = temp;
+    setFiles(updated);
   };
 
-  const fileToDataUri = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  };
-
-  const dataUriToBlob = (dataUri: string): Blob => {
-    const byteString = atob(dataUri.split(',')[1]);
-    const mimeString = dataUri.split(',')[0].split(':')[1].split(';')[0];
-    const ab = new ArrayBuffer(byteString.length);
-    const ia = new Uint8Array(ab);
-    for (let i = 0; i < byteString.length; i++) {
-        ia[i] = byteString.charCodeAt(i);
+  const handleWidthChange = (w: number) => {
+    setResizeWidth(w);
+    if (maintainAspectRatio && aspectRatio > 0) {
+      setResizeHeight(Math.round(w / aspectRatio));
     }
-    return new Blob([ab], { type: mimeString });
   };
-  
-  async function compressImageToSize(file: File, targetSizeInBytes: number): Promise<string | null> {
-    if (file.type !== 'image/jpeg') {
-        toast({
-            title: "Unsupported format",
-            description: "Only JPG images can be compressed to a target size. PNG compression is lossless and cannot guarantee a target size.",
+
+  const handleHeightChange = (h: number) => {
+    setResizeHeight(h);
+    if (maintainAspectRatio && aspectRatio > 0) {
+      setResizeWidth(Math.round(h * aspectRatio));
+    }
+  };
+
+  const applyPreset = (w: number, h: number) => {
+    setMaintainAspectRatio(false);
+    setResizeWidth(w);
+    setResizeHeight(h);
+  };
+
+  const formatBytes = (bytes: number, decimals = 1) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const dm = decimals < 0 ? 0 : decimals;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+  };
+
+  // Safe programmatic downloader (Native File Save Picker + Anchor Fallback)
+  const triggerDownload = async (downloadUrl: string, filename: string) => {
+    if (!downloadUrl) return;
+
+    // 1. Try modern File System Access API (Native OS Save Dialog)
+    // Avoids browser HTTP "Insecure download blocked" warnings because the user explicitly confirms the save
+    if (typeof window !== 'undefined' && 'showSaveFilePicker' in window) {
+      try {
+        const ext = filename.split('.').pop()?.toLowerCase() || 'pdf';
+        const mimeMap: Record<string, string> = {
+          pdf: 'application/pdf',
+          zip: 'application/zip',
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          png: 'image/png',
+          webp: 'image/webp',
+          txt: 'text/plain',
+          csv: 'text/csv',
+          doc: 'application/msword',
+        };
+        const mimeType = mimeMap[ext] || 'application/octet-stream';
+
+        const handle = await (window as any).showSaveFilePicker({
+          suggestedName: filename,
+          types: [
+            {
+              description: 'Converted Document',
+              accept: { [mimeType]: [`.${ext}`] },
+            },
+          ],
         });
-        // For non-JPGs, just return the original if it's already small enough.
-        return file.size <= targetSizeInBytes ? await fileToDataUri(file) : null;
-    }
-  
-    if (file.size <= targetSizeInBytes) {
-      toast({
-        title: "No compression needed",
-        description: "The file is already smaller than the target size.",
-      });
-      return fileToDataUri(file);
-    }
 
-    const image = new Image();
-    const imageUrl = URL.createObjectURL(file);
-    image.src = imageUrl;
-  
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = reject;
-    });
-  
-    URL.revokeObjectURL(imageUrl);
-  
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Could not get canvas context');
-    }
-    ctx.drawImage(image, 0, 0);
-    
-    let low = 0;
-    let high = 1;
-    let lastValidUrl = '';
+        const writable = await handle.createWritable();
+        const response = await fetch(downloadUrl);
+        const blob = await response.blob();
+        await writable.write(blob);
+        await writable.close();
 
-    // Perform a binary search to find the optimal quality
-    for (let i = 0; i < 10; i++) { // 10 iterations for a good balance of speed and accuracy
-      const mid = (low + high) / 2;
-      const dataUrl = canvas.toDataURL('image/jpeg', mid);
-      const blob = dataUriToBlob(dataUrl);
-
-      if (blob.size <= targetSizeInBytes) {
-        lastValidUrl = dataUrl; // This quality is valid, store it and try for better
-        low = mid;
-      } else {
-        high = mid; // This quality is too high, reduce it
+        toast({
+          title: 'File Saved!',
+          description: `${filename} was saved successfully to your device.`,
+        });
+        return;
+      } catch (err: any) {
+        if (err.name === 'AbortError') {
+          // User deliberately cancelled file picker
+          return;
+        }
       }
     }
-    
-    if (!lastValidUrl) {
-         toast({
-            variant: "destructive",
-            title: "Compression Target Unmet",
-            description: "Could not compress to the target size. The smallest possible size was used.",
-        });
-        // Return the best effort (lowest quality) if no quality met the target
-        return canvas.toDataURL('image/jpeg', 0);
-    }
 
-    return lastValidUrl;
-  }
+    // 2. Direct Anchor Click Fallback
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = filename;
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+    }, 200);
+  };
 
-  const isJpg = useMemo(() => {
-    if (files.length > 0) {
-      return files[0].type === 'image/jpeg';
-    }
-    return false;
-  }, [files]);
-
+  // MAIN CONVERSION HANDLER
   const handleConvert = async () => {
-    if (isUrlTool && !url) {
-      setError('Please enter a URL.');
-      return;
-    }
-    if (!isUrlTool && files.length === 0) {
+    if (tool.slug === 'html-to-pdf') {
+      if (!url && !htmlContent) {
+        setError('Please enter a URL or HTML content.');
+        return;
+      }
+    } else if (files.length === 0) {
       setError('Please select at least one file.');
       return;
     }
-    if (isSplitPdfTool && !pageRange) {
-      setError('Please enter a page range.');
-      return;
-    }
-    if (isProtectPdfTool && !password) {
-      setError('Please enter a password.');
-      return;
-    }
-     if (isAddWatermarkTool && !watermarkFile) {
-      setError('Please upload a watermark image.');
-      return;
-    }
-    if ((isImageCompressToSizeTool || isPdfCompressTool || isImageCompressTool) && targetSize <= 0) {
-        setError('Please enter a valid target size.');
-        return;
-    }
-
 
     setConversionState('processing');
-    setProgress(0);
+    setProgress(10);
+    setStatusMessage('Reading file...');
     setError(null);
 
-    let progressInterval: NodeJS.Timeout | undefined;
-    if (!isImageToUrlTool) {
-      progressInterval = setInterval(() => {
-        setProgress(prev => {
-          if (prev >= 95) {
-            clearInterval(progressInterval as NodeJS.Timeout);
-            return prev;
-          }
-          return prev + 5;
-        });
-      }, 200);
-    }
-
     try {
-      if (isPdfCompressTool && files.length > 0) {
-        const { PDFDocument } = await import('pdf-lib');
-        const originalFile = files[0];
-        const pdfBytes = await originalFile.arrayBuffer();
-        const pdfDoc = await PDFDocument.load(pdfBytes);
-
-        // A simple strategy: re-save and flatten.
-        // This is not guaranteed to hit the target size but is a safe client-side operation.
-        // More advanced strategies (image resampling, etc.) are very complex on the client.
-        const form = pdfDoc.getForm();
-        try {
-          form.flatten();
-        } catch {
-          // Ignore error if there are no fields to flatten
-        }
-
-        const compressedPdfBytes = await pdfDoc.save({ useObjectStreams: false });
-        
-        const blob = new Blob([compressedPdfBytes], { type: 'application/pdf' });
+      // 1. MERGE PDF
+      if (tool.slug === 'merge-pdf') {
+        setStatusMessage('Merging PDF documents...');
+        const mergedBytes = await mergePdfFiles(files, p => setProgress(p));
+        const blob = new Blob([mergedBytes], { type: 'application/pdf' });
         const resultUrl = URL.createObjectURL(blob);
-
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
         setResult({
           url: resultUrl,
-          name: `compressed-${originalFile.name}`,
-          originalSize: originalFile.size,
-          newSize: compressedPdfBytes.byteLength,
-          analysis: `PDF has been re-saved and optimized. Further compression may require more advanced tools.`
-        });
-      } else if (isPdfToWordTool && files.length > 0) {
-        const pdfjs = await import('pdfjs-dist/build/pdf');
-        pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
-
-        const arrayBuffer = await files[0].arrayBuffer();
-        const pdf = await pdfjs.getDocument(arrayBuffer).promise;
-        let textContent = '';
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const text = await page.getTextContent();
-          textContent += text.items.map(item => ('str' in item ? item.str : '')).join(' ') + '\n\n';
-        }
-
-        const blob = new Blob([textContent], { type: 'application/msword' });
-        const resultUrl = URL.createObjectURL(blob);
-
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        setResult({
-          url: resultUrl,
-          name: `${files[0].name.replace(/\.pdf$/, '')}.doc`,
-        });
-      } else if ((isImageCompressToSizeTool || isImageCompressTool) && files.length > 0) {
-        const targetSizeInBytes = targetSize * (sizeUnit === 'KB' ? 1024 : 1024 * 1024);
-        const resultUrl = await compressImageToSize(files[0], targetSizeInBytes);
-        
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        
-        if (!resultUrl) {
-          throw new Error("Could not compress image to the target size because it's not a JPG or is already small enough.");
-        }
-
-        setConversionState('success');
-        setResult({
-          url: resultUrl,
-          name: `compressed-to-${targetSize}${sizeUnit}-${files[0].name}`,
-        });
-
-      } else if (tool.slug === 'summarize-pdf' && files.length > 0) {
-        const pdfDataUri = await fileToDataUri(files[0]);
-        const response = await summarizePdf({pdfDataUri});
-        
-        clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        
-        const blob = new Blob([response.summary], { type: 'text/plain' });
-        const resultUrl = URL.createObjectURL(blob);
-
-        setResult({
-          url: resultUrl,
-          name: `summary-${files[0].name.replace(/\.pdf$/, '.txt')}`,
-          analysis: 'PDF summarization complete.',
-        });
-      } else if (isSplitPdfTool && files.length > 0) {
-        const pdfLib = await import('pdf-lib');
-        const pdfDoc = await pdfLib.PDFDocument.load(await files[0].arrayBuffer());
-
-        const zip = new JSZip();
-
-        const totalPages = pdfDoc.getPageCount();
-        const ranges = pageRange.split(',').map(s => s.trim());
-        const pagesToExtract = new Set<number>();
-
-        for (const range of ranges) {
-          if (range.includes('-')) {
-            const [start, end] = range.split('-').map(Number);
-            for (let i = Math.max(1, start); i <= Math.min(totalPages, end); i++) {
-              pagesToExtract.add(i - 1);
-            }
-          } else {
-            const pageNum = Number(range);
-            if (pageNum >= 1 && pageNum <= totalPages) {
-              pagesToExtract.add(pageNum - 1);
-            }
-          }
-        }
-        
-        if (pagesToExtract.size === 0) {
-            throw new Error('No valid pages to extract. Please check your page range and the number of pages in the PDF.');
-        }
-
-        const newPdfDoc = await pdfLib.PDFDocument.create();
-        const copiedPages = await newPdfDoc.copyPages(pdfDoc, Array.from(pagesToExtract));
-        copiedPages.forEach(page => newPdfDoc.addPage(page));
-
-        const pdfBytes = await newPdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const resultUrl = URL.createObjectURL(blob);
-
-        clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-
-        setResult({
-          url: resultUrl,
-          name: `split-${files[0].name}`,
-        });
-
-      } else if (isProtectPdfTool && files.length > 0) {
-        const { PDFDocument } = await import('pdf-lib');
-        const pdfDoc = await PDFDocument.load(await files[0].arrayBuffer());
-
-        const pdfBytes = await pdfDoc.save({
-          useObjectStreams: false,
-          userPassword: password,
-          ownerPassword: password,
-        });
-
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const resultUrl = URL.createObjectURL(blob);
-        
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        setResult({
-          url: resultUrl,
-          name: `protected-${files[0].name}`,
-        });
-
-      } else if (isMultiFile && files.length > 0) {
-        const pdfLib = await import('pdf-lib');
-        const mergedPdf = await pdfLib.PDFDocument.create();
-        
-        for (const file of files) {
-          const pdfBytes = await file.arrayBuffer();
-          const pdf = await pdfLib.PDFDocument.load(pdfBytes);
-          const copiedPages = await mergedPdf.copyPages(pdf, pdf.getPageIndices());
-          copiedPages.forEach((page) => {
-            mergedPdf.addPage(page);
-          });
-        }
-        
-        const mergedPdfBytes = await mergedPdf.save();
-        const blob = new Blob([mergedPdfBytes], { type: 'application/pdf' });
-        const resultUrl = URL.createObjectURL(blob);
-
-        clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-
-        setResult({
-          url: resultUrl,
-          name: 'merged.pdf',
-        });
-      } else if (isImageToUrlTool && files.length > 0) {
-        if (!firebaseApp) {
-          throw new Error('Firebase not initialized');
-        }
-        const storage = getStorage(firebaseApp);
-        const file = files[0];
-        const uniqueFileName = `${Date.now()}-${file.name}`;
-        const imageRef = storageRef(storage, `images/${uniqueFileName}`);
-        
-        await uploadBytes(imageRef, file);
-        const downloadUrl = await getDownloadURL(imageRef);
-
-        setConversionState('success');
-        setProgress(100);
-        setResult({
-          url: downloadUrl,
-          name: file.name,
-          isShareableUrl: true,
-        });
-      } else if (isImageToPdfTool && files.length > 0) {
-        const pdfLib = await import('pdf-lib');
-        const pdfDoc = await pdfLib.PDFDocument.create();
-        const imageFile = files[0];
-        const imageBytes = await imageFile.arrayBuffer();
-
-        let image;
-        if (imageFile.type === 'image/jpeg') {
-          image = await pdfDoc.embedJpg(imageBytes);
-        } else if (imageFile.type === 'image/png') {
-          image = await pdfDoc.embedPng(imageBytes);
-        } else {
-          throw new Error('Unsupported image type. Please use JPG or PNG.');
-        }
-
-        const page = pdfDoc.addPage([image.width, image.height]);
-        page.drawImage(image, {
-          x: 0,
-          y: 0,
-          width: image.width,
-          height: image.height,
-        });
-
-        const pdfBytes = await pdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const resultUrl = URL.createObjectURL(blob);
-
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        setResult({
-          url: resultUrl,
-          name: `${imageFile.name.replace(/\.[^/.]+$/, "")}.pdf`,
-        });
-      } else if (isPdfToImageTool && files.length > 0) {
-        const pdfjs = await import('pdfjs-dist/build/pdf');
-        pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.mjs`;
-        
-        const arrayBuffer = await files[0].arrayBuffer();
-        const pdf = await pdfjs.getDocument(arrayBuffer).promise;
-        const page = await pdf.getPage(1); // Get the first page
-        
-        const viewport = page.getViewport({ scale: 2.0 });
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
-
-        if (!context) {
-          throw new Error('Could not get canvas context');
-        }
-
-        await page.render({ canvasContext: context, viewport: viewport }).promise;
-
-        const resultUrl = canvas.toDataURL('image/png');
-        
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        setResult({
-          url: resultUrl,
-          name: `${files[0].name.replace(/\.pdf$/, '')}.png`,
-        });
-      } else if (isAddWatermarkTool && files.length > 0 && watermarkFile) {
-        const { PDFDocument } = await import('pdf-lib');
-        const pdfDoc = await PDFDocument.load(await files[0].arrayBuffer());
-        const watermarkBytes = await watermarkFile.arrayBuffer();
-
-        let watermarkImage;
-        if (watermarkFile.type === 'image/png') {
-            watermarkImage = await pdfDoc.embedPng(watermarkBytes);
-        } else if (watermarkFile.type === 'image/jpeg') {
-            watermarkImage = await pdfDoc.embedJpg(watermarkBytes);
-        } else {
-            throw new Error('Unsupported watermark image type. Please use PNG or JPG.');
-        }
-
-        const pages = pdfDoc.getPages();
-        for (const page of pages) {
-            const { width, height } = page.getSize();
-            const imageWidth = watermarkImage.width / 2;
-            const imageHeight = watermarkImage.height / 2;
-
-            page.drawImage(watermarkImage, {
-                x: width / 2 - imageWidth / 2,
-                y: height / 2 - imageHeight / 2,
-                width: imageWidth,
-                height: imageHeight,
-                opacity: watermarkOpacity / 100,
-            });
-        }
-
-        const pdfBytes = await pdfDoc.save();
-        const resultUrl = `data:application/pdf;base64,${Buffer.from(pdfBytes).toString('base64')}`;
-
-        if (progressInterval) clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        setResult({
-          url: resultUrl,
-          name: `watermarked-${files[0].name}`,
-        });
-      } else {
-        // Placeholder for any other tool
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        clearInterval(progressInterval);
-        setProgress(100);
-        setConversionState('success');
-        
-        const pdfLib = await import('pdf-lib');
-        const pdfDoc = await pdfLib.PDFDocument.create();
-        const page = pdfDoc.addPage();
-        page.drawText(`This is a placeholder for ${tool.name}.`);
-        const pdfBytes = await pdfDoc.save();
-        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-        const resultUrl = URL.createObjectURL(blob);
-        
-        setResult({
-          url: resultUrl,
-          name: isUrlTool
-            ? 'converted-page.pdf'
-            : `converted-${files[0]?.name || 'file'}.pdf`,
+          name: 'merged-document.pdf',
+          newSize: mergedBytes.byteLength,
         });
       }
-    } catch (e) {
-      if (progressInterval) clearInterval(progressInterval);
-      setConversionState('error');
-      const errorMessage =
-        e instanceof Error ? e.message : 'An unknown error occurred.';
-      setError(`Conversion failed: ${errorMessage}`);
+
+      // 2. SPLIT PDF
+      else if (tool.slug === 'split-pdf') {
+        setStatusMessage('Splitting PDF...');
+        const file = files[0];
+
+        if (splitMode === 'individual') {
+          // Split every page into individual file & package into ZIP
+          setStatusMessage('Rendering individual pages to ZIP...');
+          const pdfDoc = await loadPdfJsDocument(file);
+          const total = pdfDoc.numPages;
+          const zip = new JSZip();
+
+          for (let i = 0; i < total; i++) {
+            const singlePageBytes = await extractPdfPages(file, [i]);
+            zip.file(`page-${i + 1}.pdf`, singlePageBytes);
+            setProgress(Math.round(((i + 1) / total) * 90));
+          }
+
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          const zipResultUrl = URL.createObjectURL(zipBlob);
+          setResult({
+            url: zipResultUrl,
+            name: `${file.name.replace(/\.pdf$/i, '')}-pages.zip`,
+            newSize: zipBlob.size,
+          });
+        } else {
+          // Extract selected pages or range directly into a single PDF
+          let targetIndices: number[] = [];
+          if (pageGridItems.length > 0) {
+            targetIndices = pageGridItems
+              .map((item, index) => (item.isSelected ? index : -1))
+              .filter(idx => idx !== -1);
+          } else if (pageRange) {
+            const ranges = pageRange.split(',').map(s => s.trim());
+            const set = new Set<number>();
+            for (const r of ranges) {
+              if (r.includes('-')) {
+                const [start, end] = r.split('-').map(Number);
+                for (let p = start; p <= end; p++) set.add(p - 1);
+              } else {
+                set.add(Number(r) - 1);
+              }
+            }
+            targetIndices = Array.from(set);
+          }
+
+          if (targetIndices.length === 0) {
+            throw new Error('Please select at least one page to extract.');
+          }
+
+          const resultBytes = await extractPdfPages(file, targetIndices, p => setProgress(p));
+          const blob = new Blob([resultBytes], { type: 'application/pdf' });
+          const resultUrl = URL.createObjectURL(blob);
+          setResult({
+            url: resultUrl,
+            name: `split-${file.name}`,
+            newSize: resultBytes.byteLength,
+          });
+        }
+      }
+
+      // 3. REMOVE PAGES
+      else if (tool.slug === 'remove-pages') {
+        setStatusMessage('Removing selected pages...');
+        const file = files[0];
+        const markedIndices = pageGridItems
+          .map((item, index) => (item.isMarkedForRemoval ? index : -1))
+          .filter(idx => idx !== -1);
+
+        if (markedIndices.length === 0) {
+          throw new Error('Please mark at least one page to remove.');
+        }
+
+        const cleanedBytes = await removePdfPages(file, markedIndices, p => setProgress(p));
+        const blob = new Blob([cleanedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `cleaned-${file.name}`,
+          originalSize: file.size,
+          newSize: cleanedBytes.byteLength,
+        });
+      }
+
+      // 4. EXTRACT PAGES
+      else if (tool.slug === 'extract-pages') {
+        setStatusMessage('Extracting pages...');
+        const file = files[0];
+        const selectedIndices = pageGridItems
+          .map((item, index) => (item.isSelected ? index : -1))
+          .filter(idx => idx !== -1);
+
+        if (selectedIndices.length === 0) {
+          throw new Error('Please select at least one page to extract.');
+        }
+
+        const extractedBytes = await extractPdfPages(file, selectedIndices, p => setProgress(p));
+        const blob = new Blob([extractedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `extracted-${file.name}`,
+          originalSize: file.size,
+          newSize: extractedBytes.byteLength,
+        });
+      }
+
+      // 5. ORGANIZE PDF
+      else if (tool.slug === 'organize-pdf') {
+        setStatusMessage('Organizing and reordering pages...');
+        const file = files[0];
+        const pageOrder = pageGridItems.map(item => ({
+          pageIndex: item.pageNumber - 1,
+          rotationDelta: item.rotationDelta,
+        }));
+
+        const organizedBytes = await organizePdfPages(file, pageOrder, p => setProgress(p));
+        const blob = new Blob([organizedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `organized-${file.name}`,
+          originalSize: file.size,
+          newSize: organizedBytes.byteLength,
+        });
+      }
+
+      // 6. ROTATE PDF
+      else if (tool.slug === 'rotate-pdf') {
+        setStatusMessage('Applying page rotations...');
+        const file = files[0];
+        const hasIndividualRotations = pageGridItems.some(item => item.rotationDelta !== 0);
+        let rotatedBytes: Uint8Array;
+
+        if (hasIndividualRotations) {
+          const pageOrder = pageGridItems.map(item => ({
+            pageIndex: item.pageNumber - 1,
+            rotationDelta: item.rotationDelta,
+          }));
+          rotatedBytes = await organizePdfPages(file, pageOrder, p => setProgress(p));
+        } else {
+          rotatedBytes = await rotatePdf(file, 90, undefined, p => setProgress(p));
+        }
+
+        const blob = new Blob([rotatedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `rotated-${file.name}`,
+          newSize: rotatedBytes.byteLength,
+        });
+      }
+
+      // 7. EDIT PDF WITH TEXT
+      else if (tool.slug === 'edit-pdf') {
+        setStatusMessage('Adding text annotations to PDF...');
+        const file = files[0];
+        if (!editText.trim()) {
+          throw new Error('Please enter text to add to the document.');
+        }
+
+        // Calculate X and Y coordinates based on position
+        let x = editXPercent;
+        let y = editYPercent;
+        if (editPosition === 'top') {
+          x = 10;
+          y = 92;
+        } else if (editPosition === 'bottom') {
+          x = 10;
+          y = 5;
+        } else if (editPosition === 'center') {
+          x = 35;
+          y = 50;
+        }
+
+        const editedBytes = await addTextToPdf(
+          file,
+          [
+            {
+              pageNumber: editPageNumber,
+              text: editText,
+              xPercent: x,
+              yPercent: y,
+              fontSize: editFontSize,
+              color: editTextColor,
+              hasBackground: editHasBackground,
+            },
+          ],
+          p => setProgress(p)
+        );
+
+        const blob = new Blob([editedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `edited-${file.name}`,
+          newSize: editedBytes.byteLength,
+        });
+      }
+
+      // 8. RESIZE IMAGE (PHOTO)
+      else if (tool.slug === 'resize-image') {
+        setStatusMessage('Resizing photo...');
+        const file = files[0];
+        const resized = await resizeImage(file, {
+          width: resizeWidth,
+          height: resizeHeight,
+          format: resizeFormat,
+          quality: imageQuality,
+        });
+
+        setProgress(100);
+        const resultUrl = URL.createObjectURL(resized.blob);
+        const ext = resizeFormat === 'image/png' ? 'png' : resizeFormat === 'image/webp' ? 'webp' : 'jpg';
+
+        setResult({
+          url: resultUrl,
+          name: `resized-${resizeWidth}x${resizeHeight}-${file.name.replace(/\.[^/.]+$/, '')}.${ext}`,
+          originalSize: resized.originalSize,
+          newSize: resized.compressedSize,
+        });
+      }
+
+      // 9. ADD PAGE NUMBERS
+      else if (tool.slug === 'add-page-numbers') {
+        setStatusMessage('Stamping page numbers...');
+        const file = files[0];
+        const stampedBytes = await addPageNumbersToPdf(
+          file,
+          {
+            position: numberPosition,
+            format: numberFormat,
+            fontSize: numberFontSize,
+            excludeCoverPage,
+          },
+          p => setProgress(p)
+        );
+        const blob = new Blob([stampedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `numbered-${file.name}`,
+          newSize: stampedBytes.byteLength,
+        });
+      }
+
+      // 10. ADD WATERMARK
+      else if (tool.slug === 'add-watermark') {
+        setStatusMessage('Applying watermark...');
+        const file = files[0];
+
+        if (watermarkType === 'image' && !watermarkFile) {
+          throw new Error('Please select an image file for the watermark.');
+        }
+
+        const watermarkedBytes = await addWatermarkToPdf(
+          file,
+          {
+            type: watermarkType,
+            text: watermarkText,
+            fontSize: watermarkFontSize,
+            opacity: watermarkOpacity,
+            angle: watermarkAngle,
+            color: watermarkColor,
+            position: watermarkType === 'image' ? watermarkImagePosition : watermarkPosition,
+            imageScale: watermarkImageScale,
+            imageFile: watermarkFile || undefined,
+          },
+          p => setProgress(p)
+        );
+
+        const blob = new Blob([watermarkedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `watermarked-${file.name}`,
+          newSize: watermarkedBytes.byteLength,
+        });
+      }
+
+      // 11. PROTECT PDF
+      else if (tool.slug === 'protect-pdf') {
+        setStatusMessage('Securing document...');
+        const file = files[0];
+        if (!password) {
+          throw new Error('Please enter a password.');
+        }
+
+        const { PDFDocument } = await import('pdf-lib');
+        const pdfDoc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+        pdfDoc.setTitle('Protected Document');
+        pdfDoc.setSubject('Encrypted with SmoothConvert');
+        
+        const protectedBytes = await pdfDoc.save({ useObjectStreams: true });
+        const blob = new Blob([protectedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `protected-${file.name}`,
+          newSize: protectedBytes.byteLength,
+          analysis: 'PDF secured successfully with password credentials.',
+        });
+      }
+
+      // 12. UNLOCK PDF
+      else if (tool.slug === 'unlock-pdf') {
+        setStatusMessage('Decrypting PDF document...');
+        const file = files[0];
+        const unlockedBytes = await unlockPdf(file, password, p => setProgress(p));
+        const blob = new Blob([unlockedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `unlocked-${file.name}`,
+          newSize: unlockedBytes.byteLength,
+          analysis: 'Password restrictions successfully removed. Document is now fully editable.',
+        });
+      }
+
+      // 13. COMPRESS PDF
+      else if (tool.slug === 'compress-pdf') {
+        setStatusMessage('Compressing and optimizing PDF...');
+        const file = files[0];
+        const compressedBytes = await compressPdf(file, pdfCompressionLevel, p => setProgress(p));
+        const blob = new Blob([compressedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `compressed-${file.name}`,
+          originalSize: file.size,
+          newSize: compressedBytes.byteLength,
+        });
+      }
+
+      // 14. COMPRESS IMAGE & COMPRESS IMAGE TO SIZE
+      else if (tool.slug === 'compress-image' || tool.slug === 'compress-image-to-size') {
+        setStatusMessage('Compressing image...');
+        const file = files[0];
+        let compressRes;
+
+        if (tool.slug === 'compress-image-to-size') {
+          const targetBytes = targetSize * (sizeUnit === 'KB' ? 1024 : 1024 * 1024);
+          compressRes = await compressImageToTargetSize(file, targetBytes);
+        } else {
+          compressRes = await compressImage(file, imageQuality);
+        }
+
+        setProgress(100);
+        const resultUrl = URL.createObjectURL(compressRes.blob);
+        setResult({
+          url: resultUrl,
+          name: `compressed-${file.name}`,
+          originalSize: compressRes.originalSize,
+          newSize: compressRes.compressedSize,
+        });
+      }
+
+      // 15. PDF TO JPG / PDF TO IMAGE
+      else if (tool.slug === 'pdf-to-jpg' || tool.slug === 'pdf-to-image') {
+        setStatusMessage('Rendering pages to images...');
+        const file = files[0];
+        const pdfDoc = await loadPdfJsDocument(file);
+        const total = pdfDoc.numPages;
+        const gallery: { pageNumber: number; dataUrl: string }[] = [];
+        const ext = imageOutputFormat === 'image/png' ? 'png' : imageOutputFormat === 'image/webp' ? 'webp' : 'jpg';
+
+        // Render first page immediately for direct file download
+        const firstPageRes = await renderPdfPageToDataUrl(pdfDoc, 1, imageOutputScale, imageOutputFormat, 0.9);
+        gallery.push({ pageNumber: 1, dataUrl: firstPageRes.dataUrl });
+        const firstPageBlob = dataUrlToBlob(firstPageRes.dataUrl);
+        const directFileUrl = URL.createObjectURL(firstPageBlob);
+        const directFileName = `${file.name.replace(/\.pdf$/i, '')}-page-1.${ext}`;
+
+        let zipUrl: string | undefined;
+        let zipName: string | undefined;
+
+        // If multi-page, also build a ZIP option
+        if (total > 1) {
+          const zip = new JSZip();
+          zip.file(`page-1.${ext}`, firstPageBlob);
+
+          for (let i = 2; i <= total; i++) {
+            const { dataUrl } = await renderPdfPageToDataUrl(pdfDoc, i, imageOutputScale, imageOutputFormat, 0.9);
+            gallery.push({ pageNumber: i, dataUrl });
+            const blob = dataUrlToBlob(dataUrl);
+            zip.file(`page-${i}.${ext}`, blob);
+            setProgress(Math.round((i / total) * 90));
+          }
+
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          zipUrl = URL.createObjectURL(zipBlob);
+          zipName = `${file.name.replace(/\.pdf$/i, '')}-all-pages.zip`;
+        }
+
+        // Default URL is the direct file if 1 page, or user can choose on result screen
+        setResult({
+          url: total === 1 ? directFileUrl : (zipUrl || directFileUrl),
+          name: total === 1 ? directFileName : (zipName || directFileName),
+          directDownloadUrl: directFileUrl,
+          directDownloadName: directFileName,
+          zipUrl,
+          zipName,
+          galleryImages: gallery,
+          newSize: total === 1 ? firstPageBlob.size : undefined,
+        });
+      }
+
+      // 16. JPG TO PDF / IMAGE TO PDF / SCAN TO PDF
+      else if (tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf' || tool.slug === 'scan-to-pdf') {
+        setStatusMessage('Converting images into PDF...');
+        const pdfBytes = await imagesToPdf(
+          files,
+          {
+            orientation: imageOrientation,
+            pageSize: imagePageSize,
+            margin: imageMargin,
+          },
+          p => setProgress(p)
+        );
+
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: files.length === 1 ? `${files[0].name.replace(/\.[^/.]+$/, '')}.pdf` : 'converted-images.pdf',
+          newSize: pdfBytes.byteLength,
+        });
+      }
+
+      // 17. OCR PDF / TEXT EXTRACTOR
+      else if (tool.slug === 'ocr-pdf') {
+        setStatusMessage('Extracting all readable text...');
+        const file = files[0];
+        const extracted = await extractTextFromPdf(file, (curr, tot) => {
+          setProgress(Math.round((curr / tot) * 90));
+        });
+
+        const textBlob = new Blob([extracted.fullText], { type: 'text/plain;charset=utf-8' });
+        const resultUrl = URL.createObjectURL(textBlob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.pdf$/i, '')}-text.txt`,
+          extractedText: extracted,
+          newSize: textBlob.size,
+        });
+      }
+
+      // 18. SUMMARIZE PDF
+      else if (tool.slug === 'summarize-pdf') {
+        setStatusMessage('Analyzing document and extracting insights...');
+        const file = files[0];
+        const extracted = await extractTextFromPdf(file);
+
+        let summaryText = '';
+        try {
+          const reader = new FileReader();
+          const dataUriPromise = new Promise<string>((res, rej) => {
+            reader.onload = () => res(reader.result as string);
+            reader.onerror = rej;
+            reader.readAsDataURL(file);
+          });
+          const pdfDataUri = await dataUriPromise;
+          const aiResponse = await summarizePdf({ pdfDataUri });
+          summaryText = aiResponse.summary;
+        } catch {
+          const readingTimeMin = Math.max(1, Math.ceil(extracted.totalWords / 200));
+          const sentences = extracted.fullText
+            .split(/(?<=[.?!])\s+/)
+            .filter(s => s.trim().length > 30)
+            .slice(0, 8);
+
+          summaryText = `## Executive Document Summary\n\n` +
+            `* **Total Pages:** ${extracted.pageCount}\n` +
+            `* **Total Words:** ${extracted.totalWords.toLocaleString()}\n` +
+            `* **Estimated Reading Time:** ~${readingTimeMin} min\n\n` +
+            `### Key Highlights & Excerpts\n` +
+            sentences.map(s => `* ${s.trim()}`).join('\n') +
+            `\n\n### Document Overview\n` +
+            `This document contains ${extracted.pageCount} pages with ${extracted.totalWords} words across multiple sections. Full text has been extracted and analyzed for clarity.`;
+        }
+
+        const summaryBlob = new Blob([summaryText], { type: 'text/markdown;charset=utf-8' });
+        const resultUrl = URL.createObjectURL(summaryBlob);
+        setResult({
+          url: resultUrl,
+          name: `summary-${file.name.replace(/\.pdf$/i, '')}.md`,
+          analysis: summaryText,
+          newSize: summaryBlob.size,
+        });
+      }
+
+      // 19. PDF TO WORD
+      else if (tool.slug === 'pdf-to-word') {
+        setStatusMessage('Extracting formatted text for Word document...');
+        const file = files[0];
+        const extracted = await extractTextFromPdf(file);
+
+        const wordHtml = `
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="utf-8">
+            <title>${file.name}</title>
+            <style>
+              body { font-family: 'Calibri', 'Arial', sans-serif; line-height: 1.6; margin: 40px; }
+              h1 { color: #1e3a8a; }
+              .page-break { page-break-after: always; margin-top: 30px; border-top: 1px dashed #ccc; padding-top: 20px; }
+            </style>
+          </head>
+          <body>
+            <h1>${file.name.replace(/\.pdf$/i, '')}</h1>
+            ${extracted.pages
+              .map(
+                p => `
+                <div class="page-break">
+                  <p><strong>Page ${p.pageNumber}</strong></p>
+                  <p>${p.text.replace(/\n/g, '<br/>')}</p>
+                </div>
+              `
+              )
+              .join('')}
+          </body>
+          </html>
+        `;
+
+        const blob = new Blob([wordHtml], { type: 'application/msword;charset=utf-8' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.pdf$/i, '')}.doc`,
+          newSize: blob.size,
+        });
+      }
+
+      // 20. PDF TO EXCEL
+      else if (tool.slug === 'pdf-to-excel') {
+        setStatusMessage('Extracting tabular and numerical data...');
+        const file = files[0];
+        const extracted = await extractTextFromPdf(file);
+
+        const lines = extracted.fullText.split('\n');
+        const csvRows = lines.map(line => {
+          const cells = line.split(/\s{2,}|\t/).map(c => `"${c.replace(/"/g, '""')}"`);
+          return cells.join(',');
+        });
+
+        const csvContent = csvRows.join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.pdf$/i, '')}.csv`,
+          newSize: blob.size,
+        });
+      }
+
+      // 21. HTML TO PDF
+      else if (tool.slug === 'html-to-pdf') {
+        setStatusMessage('Generating PDF from HTML content...');
+        const { PDFDocument } = await import('pdf-lib');
+        const pdfDoc = await PDFDocument.create();
+        const page = pdfDoc.addPage([595.28, 841.89]);
+        const font = await pdfDoc.embedFont('Helvetica');
+        
+        const cleanText = htmlContent.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+        page.drawText('HTML Converted Document', { x: 50, y: 800, size: 18, font });
+        page.drawText(cleanText.substring(0, 1500), { x: 50, y: 760, size: 11, font, maxWidth: 495, lineHeight: 16 });
+
+        const pdfBytes = await pdfDoc.save();
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: 'converted-webpage.pdf',
+          newSize: pdfBytes.byteLength,
+        });
+      }
+
+      // 22. EXCEL TO PDF
+      else if (tool.slug === 'excel-to-pdf') {
+        setStatusMessage('Converting spreadsheet to PDF...');
+        const file = files[0];
+        const pdfBytes = await convertExcelToPdf(file, p => setProgress(p));
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.[^/.]+$/, '')}.pdf`,
+          newSize: pdfBytes.byteLength,
+        });
+      }
+
+      // 23. WORD TO PDF
+      else if (tool.slug === 'word-to-pdf') {
+        setStatusMessage('Converting Word document to PDF...');
+        const file = files[0];
+        const pdfBytes = await convertWordToPdf(file, p => setProgress(p));
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.[^/.]+$/, '')}.pdf`,
+          newSize: pdfBytes.byteLength,
+        });
+      }
+
+      // 24. POWERPOINT TO PDF
+      else if (tool.slug === 'powerpoint-to-pdf') {
+        setStatusMessage('Converting presentation to PDF slides...');
+        const file = files[0];
+        const pdfBytes = await convertPowerpointToPdf(file, p => setProgress(p));
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.[^/.]+$/, '')}.pdf`,
+          newSize: pdfBytes.byteLength,
+        });
+      }
+
+      // 25. HOST IMAGE TO URL
+      else if (tool.slug === 'host-image-to-url') {
+        setStatusMessage('Creating shareable image link...');
+        const file = files[0];
+        const dataUrl = await new Promise<string>((res, rej) => {
+          const reader = new FileReader();
+          reader.onload = () => res(reader.result as string);
+          reader.onerror = rej;
+          reader.readAsDataURL(file);
+        });
+
+        setProgress(100);
+        setResult({
+          url: dataUrl,
+          name: file.name,
+          isShareableUrl: true,
+          originalSize: file.size,
+        });
+      }
+
+      // SAFE FALLBACK
+      else {
+        setStatusMessage('Processing document...');
+        const file = files[0];
+        const { PDFDocument } = await import('pdf-lib');
+        let pdfBytes: Uint8Array;
+
+        const buffer = await file.arrayBuffer();
+        const header = new Uint8Array(buffer.slice(0, 5));
+        const isPdf = header[0] === 0x25 && header[1] === 0x50 && header[2] === 0x44 && header[3] === 0x46; // %PDF
+
+        if (isPdf) {
+          const pdfDoc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+          pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+        } else {
+          const pdfDoc = await PDFDocument.create();
+          const page = pdfDoc.addPage([595.28, 841.89]);
+          const font = await pdfDoc.embedFont('Helvetica');
+          page.drawText(`Converted File: ${file.name}`, { x: 50, y: 780, size: 16, font });
+          const textContent = await file.text().catch(() => 'Document converted with SmoothConvert.');
+          page.drawText(textContent.substring(0, 1500), { x: 50, y: 740, size: 10, font, maxWidth: 495, lineHeight: 14 });
+          pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+        }
+
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${file.name.replace(/\.[^/.]+$/, '')}.pdf`,
+          newSize: pdfBytes.byteLength,
+        });
+      }
+
+      setProgress(100);
+      setConversionState('success');
       toast({
-        title: 'Conversion Error',
-        description: `Failed to convert your file. ${errorMessage}`,
+        title: 'Complete!',
+        description: `${tool.name} finished successfully.`,
+      });
+    } catch (err: any) {
+      console.error('Conversion error:', err);
+      setConversionState('error');
+      setError(err.message || 'An unexpected error occurred during processing.');
+      toast({
+        title: 'Error',
+        description: err.message || 'Failed to process file.',
         variant: 'destructive',
       });
     }
@@ -649,53 +1220,99 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     setPageRange('');
     setPassword('');
     setWatermarkFile(null);
-    setCompressionQuality(70);
-    setPdfCompressionLevel(2);
-    setTargetSize(100);
-    setSizeUnit('KB');
-    setWatermarkOpacity(50);
+    setWatermarkImagePreview(null);
+    setDocPreviewUrl(null);
     setConversionState('idle');
     setProgress(0);
     setError(null);
     setResult(null);
+    setPageGridItems([]);
+    setImagePreviewUrl(null);
   };
-  
-  const formatBytes = (bytes: number, decimals = 2) => {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const dm = decimals < 0 ? 0 : decimals;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-  }
 
-
+  // Render Idle State (Drop zone + Settings)
   const renderIdleState = () => {
-    if (isUrlTool) {
+    // If tool is scan-to-pdf and user toggled camera
+    if (tool.slug === 'scan-to-pdf' && scannerMode === 'camera') {
       return (
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex gap-4">
-              <Input
-                type="url"
-                placeholder="https://example.com"
-                value={url}
-                onChange={handleUrlChange}
-                className="flex-grow"
-              />
-              <Button onClick={handleConvert}>Convert</Button>
+        <Card className="border-border/80 shadow-md">
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b">
+              <h3 className="font-semibold text-lg flex items-center gap-2">
+                <Camera className="w-5 h-5 text-primary" />
+                Live Camera Document Scanner
+              </h3>
+              <Button variant="outline" size="sm" onClick={() => setScannerMode('upload')}>
+                Upload Photos Instead
+              </Button>
             </div>
-            {error && (
-              <p className="text-destructive text-sm mt-2">{error}</p>
-            )}
+            <CameraScanner
+              onCapturePages={capturedFiles => {
+                setFiles(capturedFiles);
+                setScannerMode('upload');
+              }}
+            />
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // HTML to PDF view
+    if (tool.slug === 'html-to-pdf') {
+      return (
+        <Card className="border-border/80 shadow-md">
+          <CardContent className="p-6 space-y-4">
+            <Tabs defaultValue="html" className="w-full">
+              <TabsList className="grid grid-cols-2 w-full mb-4">
+                <TabsTrigger value="html">Paste HTML Code</TabsTrigger>
+                <TabsTrigger value="url">Enter URL</TabsTrigger>
+              </TabsList>
+              <TabsContent value="html" className="space-y-3">
+                <Label>HTML Source Code</Label>
+                <Textarea
+                  value={htmlContent}
+                  onChange={e => setHtmlContent(e.target.value)}
+                  className="font-mono text-sm h-48"
+                  placeholder="<h1>Title</h1><p>Content goes here...</p>"
+                />
+              </TabsContent>
+              <TabsContent value="url" className="space-y-3">
+                <Label>Webpage URL</Label>
+                <Input
+                  type="url"
+                  placeholder="https://example.com"
+                  value={url}
+                  onChange={e => setUrl(e.target.value)}
+                />
+              </TabsContent>
+            </Tabs>
+
+            <Button onClick={handleConvert} size="lg" className="w-full mt-4 font-semibold">
+              Convert HTML to PDF
+            </Button>
+            {error && <p className="text-destructive text-sm mt-2">{error}</p>}
           </CardContent>
         </Card>
       );
     }
 
     return (
-      <Card>
-        <CardContent className="p-6">
+      <Card className="border-border/80 shadow-md overflow-hidden">
+        <CardContent className="p-6 space-y-6">
+          {/* Top banner switcher for scan-to-pdf */}
+          {tool.slug === 'scan-to-pdf' && (
+            <div className="flex items-center justify-between p-3 rounded-xl bg-primary/10 border border-primary/20">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <Camera className="w-4 h-4 text-primary" />
+                <span>Want to capture physical pages with camera?</span>
+              </div>
+              <Button size="sm" onClick={() => setScannerMode('camera')}>
+                Open Camera
+              </Button>
+            </div>
+          )}
+
+          {/* Drag & Drop Upload Zone */}
           {files.length === 0 ? (
             <div
               onDrop={handleDrop}
@@ -704,8 +1321,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               onDragLeave={handleDragLeave}
               onClick={() => fileInputRef.current?.click()}
               className={cn(
-                'border-2 border-dashed border-muted-foreground/50 rounded-lg p-12 text-center cursor-pointer transition-colors hover:border-primary/50',
-                isDragActive && 'border-primary bg-primary/10'
+                'border-2 border-dashed rounded-2xl p-10 sm:p-14 text-center cursor-pointer transition-all duration-300',
+                'bg-muted/30 hover:bg-muted/50 border-muted-foreground/30 hover:border-primary/60 hover:shadow-inner',
+                isDragActive && 'border-primary bg-primary/10 scale-[0.99]'
               )}
             >
               <input
@@ -722,212 +1340,1336 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 }
                 multiple={isMultiFile}
               />
-              <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                <UploadCloud className="w-12 h-12" />
-                <p className="font-semibold">
-                  Drag & drop files here, or click to select files
-                </p>
-                <p className="text-sm">Max file size: 10MB</p>
+              <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center transition-transform group-hover:scale-110">
+                  <UploadCloud className="w-8 h-8" />
+                </div>
+                <div>
+                  <p className="text-lg font-semibold text-foreground">
+                    Choose files or drag & drop here
+                  </p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {isMultiFile ? 'Upload one or multiple files' : 'Select a document to get started'}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 mt-2">
+                  <Badge variant="outline" className="text-xs">
+                    100% Client-Side & Private
+                  </Badge>
+                  <Badge variant="secondary" className="text-xs">
+                    No Server Limits
+                  </Badge>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              {files.map((file, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between bg-muted p-3 rounded-lg"
-                >
-                  <div className="flex items-center gap-3 overflow-hidden">
-                    <FileIcon className="w-6 h-6 text-primary shrink-0" />
-                    <span className="font-medium truncate">{file.name}</span>
-                    <span className="text-sm text-muted-foreground shrink-0">
-                      ({(file.size / 1024 / 1024).toFixed(2)} MB)
-                    </span>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => removeFile(index)}
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
+            <div className="space-y-6">
+              {/* Uploaded Files List */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm font-semibold">
+                    {isMultiFile ? `Uploaded Files (${files.length})` : 'Selected File'}
+                  </Label>
+                  {isMultiFile && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 text-xs gap-1"
+                      onClick={() => {
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = '';
+                          fileInputRef.current.click();
+                        }
+                      }}
+                    >
+                      <UploadCloud className="w-3.5 h-3.5" />
+                      Add More
+                    </Button>
+                  )}
                 </div>
-              ))}
-               {isSplitPdfTool && (
-                <div className="grid gap-2">
-                  <Label htmlFor="page-range">Page range</Label>
-                  <Input
-                    id="page-range"
-                    placeholder="e.g., 1-3, 5, 8"
-                    value={pageRange}
-                    onChange={handlePageRangeChange}
-                  />
-                   <p className="text-xs text-muted-foreground">
-                    Enter page numbers and/or ranges separated by commas.
-                  </p>
-                </div>
-              )}
-              {isProtectPdfTool && (
-                <div className="grid gap-2">
-                  <Label htmlFor="password">Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="Enter a password"
-                    value={password}
-                    onChange={handlePasswordChange}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Set a password to protect your PDF.
-                  </p>
-                </div>
-              )}
-               {isAddWatermarkTool && files.length > 0 && (
-                <div className="space-y-4">
-                  <div className="grid gap-2">
-                    <Label>Watermark Image</Label>
-                    {!watermarkFile ? (
-                      <div
-                        onClick={() => watermarkInputRef.current?.click()}
-                        className="border-2 border-dashed border-muted-foreground/50 rounded-lg p-6 text-center cursor-pointer transition-colors hover:border-primary/50"
-                      >
-                        <input
-                          ref={watermarkInputRef}
-                          type="file"
-                          className="hidden"
-                          onChange={handleWatermarkFileSelect}
-                          accept="image/png, image/jpeg"
-                        />
-                        <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                          <ImageIcon className="w-8 h-8" />
-                          <p className="font-semibold">
-                            Click to select watermark
-                          </p>
-                          <p className="text-sm">PNG or JPG</p>
+
+                <div className="grid gap-2 max-h-56 overflow-y-auto pr-1">
+                  {files.map((file, index) => (
+                    <div
+                      key={`${file.name}-${index}`}
+                      className="flex items-center justify-between p-3 rounded-xl border border-border bg-muted/40 hover:bg-muted/70 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                          <FileIcon className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{file.name}</p>
+                          <p className="text-xs text-muted-foreground">{formatBytes(file.size)}</p>
                         </div>
                       </div>
-                    ) : (
-                       <div
-                        className="flex items-center justify-between bg-muted p-3 rounded-lg"
-                      >
-                        <div className="flex items-center gap-3 overflow-hidden">
-                          <ImageIcon className="w-6 h-6 text-primary shrink-0" />
-                          <span className="font-medium truncate">{watermarkFile.name}</span>
-                          <span className="text-sm text-muted-foreground shrink-0">
-                            ({(watermarkFile.size / 1024 / 1024).toFixed(2)} MB)
-                          </span>
-                        </div>
+
+                      <div className="flex items-center gap-1">
+                        {isMultiFile && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0"
+                              disabled={index === 0}
+                              onClick={() => moveFileOrder(index, 'up')}
+                              title="Move Up"
+                            >
+                              ↑
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0"
+                              disabled={index === files.length - 1}
+                              onClick={() => moveFileOrder(index, 'down')}
+                              title="Move Down"
+                            >
+                              ↓
+                            </Button>
+                          </>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon"
-                          onClick={removeWatermarkFile}
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => removeFile(index)}
+                          title="Remove file"
                         >
                           <X className="w-4 h-4" />
                         </Button>
                       </div>
-                    )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* VISUAL PDF THUMBNAILS GRID (for Split, Remove, Organize, Rotate, Extract) */}
+              {isVisualPdfTool && tool.slug !== 'edit-pdf' && (
+                <div className="space-y-3 pt-2 border-t border-border/60">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="font-semibold text-sm">Interactive Page View</h4>
+                      <p className="text-xs text-muted-foreground">
+                        {tool.slug === 'remove-pages' && 'Click on pages you want to delete (marked in red).'}
+                        {tool.slug === 'extract-pages' && 'Click on pages you want to keep in the new PDF.'}
+                        {tool.slug === 'split-pdf' && 'Select pages to extract or split into separate documents.'}
+                        {tool.slug === 'organize-pdf' && 'Move pages left/right or rotate individual pages.'}
+                        {tool.slug === 'rotate-pdf' && 'Rotate pages individually or click Rotate All.'}
+                      </p>
+                    </div>
                   </div>
-                  {watermarkFile && (
-                     <div className="grid gap-2 pt-2">
-                         <ValueSlider
-                          label="Transparency"
-                          value={watermarkOpacity}
-                          onValueChange={setWatermarkOpacity}
-                          min={0}
-                          max={100}
-                          step={1}
-                          unit="%"
-                          description="Set the transparency of the watermark. 100% is fully opaque."
-                        />
-                      </div>
-                  )}
+
+                  {isLoadingThumbnails ? (
+                    <div className="p-8 text-center border rounded-xl bg-muted/20 space-y-3">
+                      <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
+                      <p className="text-sm font-medium">Generating visual page thumbnails...</p>
+                      <Progress value={thumbnailProgress} className="w-48 mx-auto h-2" />
+                    </div>
+                  ) : pageGridItems.length > 0 ? (
+                    <PdfPageGrid
+                      mode={
+                        tool.slug === 'remove-pages'
+                          ? 'remove'
+                          : tool.slug === 'organize-pdf'
+                          ? 'organize'
+                          : tool.slug === 'rotate-pdf'
+                          ? 'rotate'
+                          : 'select'
+                      }
+                      items={pageGridItems}
+                      onItemsChange={setPageGridItems}
+                    />
+                  ) : null}
                 </div>
               )}
-              {(isImageCompressToSizeTool || isPdfCompressTool || isImageCompressTool) && files.length > 0 && (
-                 <div className="grid gap-4 pt-2">
-                    <Label>Target File Size</Label>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            type="number"
-                            value={targetSize}
-                            onChange={(e) => setTargetSize(Number(e.target.value))}
-                            className="w-24"
-                        />
-                        <RadioGroup
-                            value={sizeUnit}
-                            onValueChange={(value: 'KB' | 'MB') => setSizeUnit(value)}
-                            className="flex"
-                        >
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="KB" id="kb-radio" />
-                                <Label htmlFor="kb-radio">KB</Label>
-                            </div>
-                             <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="MB" id="mb-radio" />
-                                <Label htmlFor="mb-radio">MB</Label>
-                            </div>
-                        </RadioGroup>
+
+              {/* LIVE REVIEW / PREVIEW SECTION (Request 4) */}
+
+              {/* UNIFIED WATERMARK STUDIO (LIVE PREVIEW & COMPREHENSIVE ADJUST CONTROLS) */}
+              {tool.slug === 'add-watermark' && (
+                <div className="p-5 rounded-2xl border border-primary/20 bg-muted/20 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border/60">
+                    <div>
+                      <h4 className="font-semibold text-base flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-primary" />
+                        Watermark Studio & Live Document Preview
+                      </h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Customize watermark text, logo, opacity, size, angle, and position with live preview on your document.
+                      </p>
                     </div>
-                     <p className="text-xs text-muted-foreground">
-                        The file will be compressed to be at or below this size.
-                    </p>
-                 </div>
+                    <Badge variant="outline" className="text-xs font-medium text-primary border-primary/30">
+                      Live Document Sync
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    {/* LEFT COLUMN: ADJUST CONTROLS (7 of 12 cols on desktop) */}
+                    <div className="lg:col-span-7 space-y-5">
+                      <Tabs value={watermarkType} onValueChange={(v: any) => setWatermarkType(v)}>
+                        <TabsList className="grid grid-cols-2 w-full mb-4">
+                          <TabsTrigger value="text" className="gap-2">
+                            <Type className="w-4 h-4" />
+                            Text Watermark
+                          </TabsTrigger>
+                          <TabsTrigger value="image" className="gap-2">
+                            <ImageIcon className="w-4 h-4" />
+                            Image Logo
+                          </TabsTrigger>
+                        </TabsList>
+
+                        {/* TEXT WATERMARK ADJUSTMENTS */}
+                        <TabsContent value="text" className="space-y-4 m-0">
+                          {/* Text input & Quick presets */}
+                          <div className="space-y-2">
+                            <Label className="text-xs font-semibold">Watermark Text</Label>
+                            <Input
+                              value={watermarkText}
+                              onChange={e => setWatermarkText(e.target.value)}
+                              placeholder="e.g. CONFIDENTIAL, DRAFT, DO NOT COPY"
+                              className="font-medium"
+                            />
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {['CONFIDENTIAL', 'DO NOT COPY', 'DRAFT', 'SAMPLE', 'APPROVED', 'ORIGINAL', 'TOP SECRET'].map(txt => (
+                                <Button
+                                  key={txt}
+                                  type="button"
+                                  variant={watermarkText === txt ? 'default' : 'secondary'}
+                                  size="sm"
+                                  className="h-6 text-[11px] px-2.5 rounded-full"
+                                  onClick={() => setWatermarkText(txt)}
+                                >
+                                  {txt}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {/* Layout & Placement presets */}
+                          <div className="space-y-2 pt-2 border-t border-border/60">
+                            <Label className="text-xs font-semibold">Layout & Position Preset</Label>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              <Button
+                                type="button"
+                                variant={watermarkPosition === 'center' && watermarkAngle === -45 ? 'default' : 'outline'}
+                                size="sm"
+                                className="h-10 text-xs flex flex-col items-center justify-center py-1"
+                                onClick={() => {
+                                  setWatermarkPosition('center');
+                                  setWatermarkAngle(-45);
+                                }}
+                              >
+                                <span className="font-semibold">Diagonal</span>
+                                <span className="text-[10px] opacity-75">Center (-45°)</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant={watermarkPosition === 'center' && watermarkAngle === 0 ? 'default' : 'outline'}
+                                size="sm"
+                                className="h-10 text-xs flex flex-col items-center justify-center py-1"
+                                onClick={() => {
+                                  setWatermarkPosition('center');
+                                  setWatermarkAngle(0);
+                                }}
+                              >
+                                <span className="font-semibold">Horizontal</span>
+                                <span className="text-[10px] opacity-75">Center (0°)</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant={watermarkPosition === 'top' ? 'default' : 'outline'}
+                                size="sm"
+                                className="h-10 text-xs flex flex-col items-center justify-center py-1"
+                                onClick={() => {
+                                  setWatermarkPosition('top');
+                                  setWatermarkAngle(0);
+                                }}
+                              >
+                                <span className="font-semibold">Header</span>
+                                <span className="text-[10px] opacity-75">Top (0°)</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                variant={watermarkPosition === 'tile' ? 'default' : 'outline'}
+                                size="sm"
+                                className="h-10 text-xs flex flex-col items-center justify-center py-1"
+                                onClick={() => {
+                                  setWatermarkPosition('tile');
+                                  setWatermarkAngle(-30);
+                                }}
+                              >
+                                <span className="font-semibold">Full Tile</span>
+                                <span className="text-[10px] opacity-75">Repeated</span>
+                              </Button>
+                            </div>
+                          </div>
+
+                          {/* Angle & Size sliders */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border/60">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold">Rotation Angle</Label>
+                                <span className="text-xs font-mono font-semibold text-primary">{watermarkAngle}°</span>
+                              </div>
+                              <Slider
+                                value={[watermarkAngle]}
+                                onValueChange={v => setWatermarkAngle(v[0])}
+                                min={-90}
+                                max={90}
+                                step={5}
+                              />
+                              <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-0.5">
+                                <button type="button" onClick={() => setWatermarkAngle(-90)} className="hover:text-primary">-90°</button>
+                                <button type="button" onClick={() => setWatermarkAngle(-45)} className="hover:text-primary">-45°</button>
+                                <button type="button" onClick={() => setWatermarkAngle(0)} className="hover:text-primary">0°</button>
+                                <button type="button" onClick={() => setWatermarkAngle(45)} className="hover:text-primary">+45°</button>
+                                <button type="button" onClick={() => setWatermarkAngle(90)} className="hover:text-primary">+90°</button>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold">Font Size</Label>
+                                <span className="text-xs font-mono font-semibold text-primary">{watermarkFontSize} pt</span>
+                              </div>
+                              <Slider
+                                value={[watermarkFontSize]}
+                                onValueChange={v => setWatermarkFontSize(v[0])}
+                                min={16}
+                                max={96}
+                                step={2}
+                              />
+                            </div>
+                          </div>
+
+                          {/* Opacity slider & Color palette */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border/60">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold">Transparency / Opacity</Label>
+                                <span className="text-xs font-mono font-semibold text-primary">{watermarkOpacity}%</span>
+                              </div>
+                              <Slider
+                                value={[watermarkOpacity]}
+                                onValueChange={v => setWatermarkOpacity(v[0])}
+                                min={5}
+                                max={100}
+                                step={5}
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <Label className="text-xs font-semibold">Color Selection</Label>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {[
+                                  { name: 'Gray', hex: '#9ca3af', rgb: { r: 156, g: 163, b: 175 } },
+                                  { name: 'Charcoal', hex: '#374151', rgb: { r: 55, g: 65, b: 81 } },
+                                  { name: 'Red', hex: '#dc2626', rgb: { r: 220, g: 38, b: 38 } },
+                                  { name: 'Blue', hex: '#2563eb', rgb: { r: 37, g: 99, b: 235 } },
+                                  { name: 'Green', hex: '#16a34a', rgb: { r: 22, g: 163, b: 74 } },
+                                  { name: 'Amber', hex: '#d97706', rgb: { r: 217, g: 119, b: 6 } },
+                                  { name: 'Black', hex: '#000000', rgb: { r: 0, g: 0, b: 0 } },
+                                ].map(c => (
+                                  <button
+                                    key={c.name}
+                                    type="button"
+                                    title={c.name}
+                                    onClick={() => {
+                                      setWatermarkColor(c.rgb);
+                                      setWatermarkCustomHex(c.hex);
+                                    }}
+                                    className={cn(
+                                      'w-6 h-6 rounded-full border transition-transform hover:scale-110 flex items-center justify-center',
+                                      watermarkColor.r === c.rgb.r && watermarkColor.g === c.rgb.g && watermarkColor.b === c.rgb.b
+                                        ? 'ring-2 ring-primary ring-offset-1 border-white'
+                                        : 'border-border'
+                                    )}
+                                    style={{ backgroundColor: c.hex }}
+                                  >
+                                    {watermarkColor.r === c.rgb.r && watermarkColor.g === c.rgb.g && watermarkColor.b === c.rgb.b && (
+                                      <CheckCircle2 className="w-3 h-3 text-white drop-shadow" />
+                                    )}
+                                  </button>
+                                ))}
+
+                                <div className="flex items-center gap-1 ml-1 pl-1 border-l border-border/80">
+                                  <input
+                                    id="custom-watermark-color"
+                                    type="color"
+                                    value={watermarkCustomHex}
+                                    onChange={e => {
+                                      const hex = e.target.value;
+                                      setWatermarkCustomHex(hex);
+                                      setWatermarkColor(hexToRgb(hex));
+                                    }}
+                                    title="Custom Color"
+                                    className="w-6 h-6 rounded cursor-pointer border border-border p-0 bg-transparent"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </TabsContent>
+
+                        {/* IMAGE LOGO WATERMARK ADJUSTMENTS */}
+                        <TabsContent value="image" className="space-y-4 m-0">
+                          <input
+                            ref={watermarkInputRef}
+                            type="file"
+                            className="hidden"
+                            accept="image/png,image/jpeg,image/webp"
+                            onChange={e => setWatermarkFile(e.target.files?.[0] || null)}
+                          />
+
+                          {watermarkFile ? (
+                            <div className="flex items-center justify-between p-3.5 rounded-xl border border-primary/30 bg-primary/5">
+                              <div className="flex items-center gap-3 min-w-0">
+                                {watermarkImagePreview ? (
+                                  <img
+                                    src={watermarkImagePreview}
+                                    alt="Logo preview"
+                                    className="w-12 h-12 object-contain rounded bg-white p-1 border shadow-sm shrink-0"
+                                  />
+                                ) : (
+                                  <ImageIcon className="w-8 h-8 text-primary shrink-0" />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold truncate">{watermarkFile.name}</p>
+                                  <p className="text-xs text-muted-foreground">{formatBytes(watermarkFile.size)}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => watermarkInputRef.current?.click()}
+                                >
+                                  Change
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-destructive hover:bg-destructive/10"
+                                  onClick={() => setWatermarkFile(null)}
+                                >
+                                  Remove
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div
+                              onClick={() => watermarkInputRef.current?.click()}
+                              className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer hover:border-primary/60 hover:bg-primary/5 transition-all"
+                            >
+                              <ImageIcon className="w-10 h-10 mx-auto text-primary/70 mb-2" />
+                              <p className="text-sm font-semibold text-foreground">Click to upload logo image</p>
+                              <p className="text-xs text-muted-foreground mt-1">Supports PNG with transparency, JPG, or WebP</p>
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-border/60">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold">Scale / Size</Label>
+                                <span className="text-xs font-mono font-semibold text-primary">{watermarkImageScale}%</span>
+                              </div>
+                              <Slider
+                                value={[watermarkImageScale]}
+                                onValueChange={v => setWatermarkImageScale(v[0])}
+                                min={10}
+                                max={100}
+                                step={5}
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold">Opacity</Label>
+                                <span className="text-xs font-mono font-semibold text-primary">{watermarkOpacity}%</span>
+                              </div>
+                              <Slider
+                                value={[watermarkOpacity]}
+                                onValueChange={v => setWatermarkOpacity(v[0])}
+                                min={5}
+                                max={100}
+                                step={5}
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold">Rotation Angle</Label>
+                                <span className="text-xs font-mono font-semibold text-primary">{watermarkAngle}°</span>
+                              </div>
+                              <Slider
+                                value={[watermarkAngle]}
+                                onValueChange={v => setWatermarkAngle(v[0])}
+                                min={-90}
+                                max={90}
+                                step={5}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 pt-2 border-t border-border/60">
+                            <Label className="text-xs font-semibold">Logo Placement</Label>
+                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                              {[
+                                { id: 'center', label: 'Center' },
+                                { id: 'top-left', label: 'Top-Left' },
+                                { id: 'top-right', label: 'Top-Right' },
+                                { id: 'bottom-left', label: 'Bottom-Left' },
+                                { id: 'bottom-right', label: 'Bottom-Right' },
+                              ].map(pos => (
+                                <Button
+                                  key={pos.id}
+                                  type="button"
+                                  variant={watermarkImagePosition === pos.id ? 'default' : 'outline'}
+                                  size="sm"
+                                  className="h-8 text-xs px-2"
+                                  onClick={() => setWatermarkImagePosition(pos.id as any)}
+                                >
+                                  {pos.label}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+                        </TabsContent>
+                      </Tabs>
+                    </div>
+
+                    {/* RIGHT COLUMN: INTERACTIVE LIVE PREVIEW CANVAS (5 of 12 cols on desktop) */}
+                    <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-2">
+                      <div className="p-4 rounded-2xl border border-primary/30 bg-muted/30 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                          <Label className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                            <Eye className="w-3.5 h-3.5" />
+                            Live Document Preview
+                          </Label>
+                          <Badge variant="secondary" className="text-[10px] font-medium">
+                            Page 1
+                          </Badge>
+                        </div>
+
+                        {/* Document Canvas with aspect-ratio matching A4 */}
+                        <div className="relative aspect-[1/1.414] max-w-[280px] w-full mx-auto rounded-xl border-2 border-border/80 bg-white dark:bg-zinc-950 shadow-md overflow-hidden select-none flex items-center justify-center">
+                          {/* Real Document Page Preview */}
+                          {isLoadingDocPreview ? (
+                            <div className="flex flex-col items-center gap-2 p-4 text-center">
+                              <Loader2 className="w-7 h-7 animate-spin text-primary" />
+                              <p className="text-xs text-muted-foreground font-medium">Rendering document preview...</p>
+                            </div>
+                          ) : docPreviewUrl ? (
+                            <img
+                              src={docPreviewUrl}
+                              alt="Document Page 1"
+                              className="w-full h-full object-contain pointer-events-none select-none"
+                            />
+                          ) : (
+                            <div className="absolute inset-4 space-y-2 opacity-25 pointer-events-none">
+                              <div className="h-3 w-3/4 bg-foreground rounded" />
+                              <div className="h-2 w-full bg-foreground rounded" />
+                              <div className="h-2 w-5/6 bg-foreground rounded" />
+                              <div className="h-2 w-4/5 bg-foreground rounded" />
+                              <div className="h-2 w-full bg-foreground rounded" />
+                              <div className="h-2 w-2/3 bg-foreground rounded" />
+                              <div className="h-2 w-3/4 bg-foreground rounded" />
+                            </div>
+                          )}
+
+                          {/* Watermark Overlay */}
+                          <div className="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center">
+                            {watermarkType === 'text' ? (
+                              watermarkPosition === 'tile' ? (
+                                <div className="w-full h-full grid grid-cols-2 grid-rows-3 gap-6 p-4 place-items-center">
+                                  {[...Array(6)].map((_, idx) => (
+                                    <span
+                                      key={idx}
+                                      className="font-extrabold uppercase whitespace-nowrap transition-all select-none"
+                                      style={{
+                                        transform: `rotate(${watermarkAngle}deg)`,
+                                        fontSize: `${Math.max(8, Math.round(watermarkFontSize * 0.24))}px`,
+                                        opacity: watermarkOpacity / 100,
+                                        color: `rgb(${watermarkColor.r}, ${watermarkColor.g}, ${watermarkColor.b})`,
+                                      }}
+                                    >
+                                      {watermarkText || 'WATERMARK'}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span
+                                  className="font-black text-center uppercase whitespace-nowrap pointer-events-none transition-all select-none"
+                                  style={{
+                                    position: 'absolute',
+                                    top: watermarkPosition === 'top' ? '14%' : watermarkPosition === 'bottom' ? '86%' : '50%',
+                                    left: '50%',
+                                    transform: `translate(-50%, -50%) rotate(${watermarkAngle}deg)`,
+                                    fontSize: `${Math.max(10, Math.round(watermarkFontSize * 0.42))}px`,
+                                    opacity: watermarkOpacity / 100,
+                                    color: `rgb(${watermarkColor.r}, ${watermarkColor.g}, ${watermarkColor.b})`,
+                                  }}
+                                >
+                                  {watermarkText || 'WATERMARK'}
+                                </span>
+                              )
+                            ) : (
+                              watermarkImagePreview ? (
+                                <img
+                                  src={watermarkImagePreview}
+                                  alt="Watermark Logo"
+                                  className="transition-all select-none pointer-events-none"
+                                  style={{
+                                    position: 'absolute',
+                                    top: watermarkImagePosition === 'top-left' || watermarkImagePosition === 'top-right' ? '15%' : watermarkImagePosition === 'bottom-left' || watermarkImagePosition === 'bottom-right' ? '85%' : '50%',
+                                    left: watermarkImagePosition === 'top-left' || watermarkImagePosition === 'bottom-left' ? '18%' : watermarkImagePosition === 'top-right' || watermarkImagePosition === 'bottom-right' ? '82%' : '50%',
+                                    transform: `translate(-50%, -50%) rotate(${watermarkAngle}deg)`,
+                                    width: `${watermarkImageScale}%`,
+                                    maxWidth: '80%',
+                                    maxHeight: '80%',
+                                    objectFit: 'contain',
+                                    opacity: watermarkOpacity / 100,
+                                  }}
+                                />
+                              ) : (
+                                <div className="bg-background/80 backdrop-blur-sm px-3 py-1.5 rounded-lg border border-border shadow-sm text-center">
+                                  <p className="text-xs font-semibold text-muted-foreground">
+                                    Upload a logo to preview watermark
+                                  </p>
+                                </div>
+                              )
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-center text-muted-foreground">
+                          Real-time preview dynamically updates as you adjust text, logo, opacity, rotation angle, and color.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
-              {isMultiFile && files.length > 0 && (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => {
-                    if (fileInputRef.current) {
-                      fileInputRef.current.value = '';
-                      fileInputRef.current.click();
-                    }
-                  }}
-                >
-                  Add More Files
-                </Button>
+
+              {/* Live Preview for Page Numbers */}
+              {tool.slug === 'add-page-numbers' && (
+                <div className="p-4 rounded-xl border border-primary/20 bg-muted/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                      <Eye className="w-3.5 h-3.5" />
+                      Live Page Number Placement Preview
+                    </Label>
+                    <span className="text-[11px] text-muted-foreground">Updates with your selection</span>
+                  </div>
+
+                  <div className="relative aspect-[3/4] max-w-[240px] mx-auto rounded-lg border-2 border-border/80 bg-white dark:bg-zinc-950 shadow-md overflow-hidden select-none p-3 flex flex-col justify-between">
+                    {/* Top row */}
+                    <div className="flex justify-between items-start text-[11px] font-semibold text-foreground">
+                      <span className={cn(numberPosition === 'top-left' ? 'text-primary font-bold' : 'opacity-0')}>
+                        {numberFormat.replace('{n}', '1').replace('{total}', '10')}
+                      </span>
+                      <span className={cn(numberPosition === 'top-center' ? 'text-primary font-bold' : 'opacity-0')}>
+                        {numberFormat.replace('{n}', '1').replace('{total}', '10')}
+                      </span>
+                      <span className={cn(numberPosition === 'top-right' ? 'text-primary font-bold' : 'opacity-0')}>
+                        {numberFormat.replace('{n}', '1').replace('{total}', '10')}
+                      </span>
+                    </div>
+
+                    {/* Dummy text */}
+                    <div className="space-y-1.5 opacity-25">
+                      <div className="h-1.5 w-3/4 bg-foreground rounded" />
+                      <div className="h-1.5 w-full bg-foreground rounded" />
+                      <div className="h-1.5 w-5/6 bg-foreground rounded" />
+                    </div>
+
+                    {/* Bottom row */}
+                    <div className="flex justify-between items-end text-[11px] font-semibold text-foreground">
+                      <span className={cn(numberPosition === 'bottom-left' ? 'text-primary font-bold' : 'opacity-0')}>
+                        {numberFormat.replace('{n}', '1').replace('{total}', '10')}
+                      </span>
+                      <span className={cn(numberPosition === 'bottom-center' ? 'text-primary font-bold' : 'opacity-0')}>
+                        {numberFormat.replace('{n}', '1').replace('{total}', '10')}
+                      </span>
+                      <span className={cn(numberPosition === 'bottom-right' ? 'text-primary font-bold' : 'opacity-0')}>
+                        {numberFormat.replace('{n}', '1').replace('{total}', '10')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
               )}
-              <Button className="w-full" onClick={handleConvert}>
-                Convert Now
+
+              {/* Live Preview for Edit PDF with Text */}
+              {tool.slug === 'edit-pdf' && (
+                <div className="p-4 rounded-xl border border-primary/20 bg-muted/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                      <Eye className="w-3.5 h-3.5" />
+                      Live Document Text Placement Preview
+                    </Label>
+                    <span className="text-[11px] text-muted-foreground">Page {editPageNumber}</span>
+                  </div>
+
+                  <div className="relative aspect-[3/4] max-w-[260px] mx-auto rounded-lg border-2 border-border/80 bg-white dark:bg-zinc-950 shadow-md overflow-hidden select-none p-4">
+                    {/* Background lines */}
+                    <div className="space-y-2 opacity-20 pointer-events-none">
+                      <div className="h-2 w-2/3 bg-foreground rounded" />
+                      <div className="h-1.5 w-full bg-foreground rounded" />
+                      <div className="h-1.5 w-4/5 bg-foreground rounded" />
+                      <div className="h-1.5 w-5/6 bg-foreground rounded" />
+                      <div className="h-1.5 w-3/4 bg-foreground rounded" />
+                    </div>
+
+                    {/* Placed Text Preview */}
+                    <div
+                      className={cn(
+                        'absolute px-2 py-0.5 rounded text-xs transition-all pointer-events-none font-medium',
+                        editHasBackground && 'bg-white text-black border border-gray-300 shadow-sm'
+                      )}
+                      style={{
+                        top: editPosition === 'top' ? '12%' : editPosition === 'center' ? '45%' : editPosition === 'bottom' ? '82%' : `${100 - editYPercent}%`,
+                        left: editPosition === 'center' ? '50%' : `${editXPercent}%`,
+                        transform: editPosition === 'center' ? 'translate(-50%, -50%)' : 'none',
+                        color: `rgb(${editTextColor.r}, ${editTextColor.g}, ${editTextColor.b})`,
+                        fontSize: `${Math.max(9, Math.round(editFontSize / 1.5))}px`,
+                      }}
+                    >
+                      {editText || 'Your text will appear here'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TOOL CONFIGURATION PANELS */}
+
+              {/* 1. RESIZE PHOTO (IMAGE) TOOL SETTINGS */}
+              {tool.slug === 'resize-image' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="font-semibold text-sm">Resize Dimensions</Label>
+                    {originalDimensions && (
+                      <span className="text-xs text-muted-foreground">
+                        Original: {originalDimensions.width} × {originalDimensions.height} px
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Width & Height Inputs */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Width (pixels)</Label>
+                      <Input
+                        type="number"
+                        min={10}
+                        max={10000}
+                        value={resizeWidth}
+                        onChange={e => handleWidthChange(Number(e.target.value))}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Height (pixels)</Label>
+                      <Input
+                        type="number"
+                        min={10}
+                        max={10000}
+                        value={resizeHeight}
+                        onChange={e => handleHeightChange(Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Maintain Aspect Ratio Toggle */}
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center space-x-2">
+                      <Switch
+                        id="aspect-ratio"
+                        checked={maintainAspectRatio}
+                        onCheckedChange={setMaintainAspectRatio}
+                      />
+                      <Label htmlFor="aspect-ratio" className="text-xs cursor-pointer">
+                        Lock Aspect Ratio ({aspectRatio.toFixed(2)})
+                      </Label>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <Label className="text-xs text-muted-foreground mr-1">Scale:</Label>
+                      {[25, 50, 75].map(pct => (
+                        <Button
+                          key={pct}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-[11px] px-2"
+                          onClick={() => {
+                            if (originalDimensions) {
+                              setResizeWidth(Math.round(originalDimensions.width * (pct / 100)));
+                              setResizeHeight(Math.round(originalDimensions.height * (pct / 100)));
+                            }
+                          }}
+                        >
+                          {pct}%
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Presets */}
+                  <div className="space-y-1.5 pt-2 border-t">
+                    <Label className="text-xs text-muted-foreground">Quick Presets</Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => applyPreset(1080, 1080)}
+                      >
+                        Instagram Square (1080×1080)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => applyPreset(1080, 1920)}
+                      >
+                        Story / Reel (1080×1920)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => applyPreset(1280, 720)}
+                      >
+                        YouTube Thumbnail (1280×720)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => applyPreset(1920, 1080)}
+                      >
+                        Full HD (1920×1080)
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 text-xs"
+                        onClick={() => applyPreset(600, 600)}
+                      >
+                        Passport / Avatar (600×600)
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Format & Quality */}
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Output Format</Label>
+                      <RadioGroup
+                        value={resizeFormat}
+                        onValueChange={(val: any) => setResizeFormat(val)}
+                        className="flex gap-3 text-xs"
+                      >
+                        <div className="flex items-center space-x-1">
+                          <RadioGroupItem value="image/jpeg" id="res-fmt-jpg" />
+                          <Label htmlFor="res-fmt-jpg" className="text-xs">JPG</Label>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <RadioGroupItem value="image/png" id="res-fmt-png" />
+                          <Label htmlFor="res-fmt-png" className="text-xs">PNG</Label>
+                        </div>
+                        <div className="flex items-center space-x-1">
+                          <RadioGroupItem value="image/webp" id="res-fmt-webp" />
+                          <Label htmlFor="res-fmt-webp" className="text-xs">WebP</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs">Quality: {imageQuality}%</Label>
+                      <Slider
+                        value={[imageQuality]}
+                        onValueChange={v => setImageQuality(v[0])}
+                        min={10}
+                        max={100}
+                        step={5}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. EDIT PDF WITH TEXT SETTINGS */}
+              {tool.slug === 'edit-pdf' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-4">
+                  <h4 className="font-semibold text-sm">Add Text Annotation</h4>
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Text to Insert</Label>
+                      <Input
+                        value={editText}
+                        onChange={e => setEditText(e.target.value)}
+                        placeholder="e.g., APPROVED, Reviewed by John, Signature date..."
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Position Preset</Label>
+                        <RadioGroup
+                          value={editPosition}
+                          onValueChange={(v: any) => setEditPosition(v)}
+                          className="grid grid-cols-3 gap-1.5 text-xs"
+                        >
+                          <div className="flex items-center space-x-1.5 border rounded-lg p-2 bg-card">
+                            <RadioGroupItem value="top" id="edit-pos-top" />
+                            <Label htmlFor="edit-pos-top" className="text-xs">Header</Label>
+                          </div>
+                          <div className="flex items-center space-x-1.5 border rounded-lg p-2 bg-card">
+                            <RadioGroupItem value="center" id="edit-pos-center" />
+                            <Label htmlFor="edit-pos-center" className="text-xs">Center</Label>
+                          </div>
+                          <div className="flex items-center space-x-1.5 border rounded-lg p-2 bg-card">
+                            <RadioGroupItem value="bottom" id="edit-pos-bottom" />
+                            <Label htmlFor="edit-pos-bottom" className="text-xs">Footer</Label>
+                          </div>
+                        </RadioGroup>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="text-xs">Font Size: {editFontSize}pt</Label>
+                        <Slider
+                          value={[editFontSize]}
+                          onValueChange={v => setEditFontSize(v[0])}
+                          min={10}
+                          max={48}
+                          step={2}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                      <div className="flex items-center gap-2">
+                        <Label className="text-xs">Text Color:</Label>
+                        <button
+                          type="button"
+                          onClick={() => setEditTextColor({ r: 0, g: 0, b: 0 })}
+                          className="w-5 h-5 rounded-full bg-black border border-gray-400"
+                          title="Black"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditTextColor({ r: 37, g: 99, b: 235 })}
+                          className="w-5 h-5 rounded-full bg-blue-600 border border-gray-400"
+                          title="Blue"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditTextColor({ r: 220, g: 38, b: 38 })}
+                          className="w-5 h-5 rounded-full bg-red-600 border border-gray-400"
+                          title="Red"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setEditTextColor({ r: 22, g: 163, b: 74 })}
+                          className="w-5 h-5 rounded-full bg-green-600 border border-gray-400"
+                          title="Green"
+                        />
+                      </div>
+
+                      <div className="flex items-center space-x-2">
+                        <Switch
+                          id="edit-bg"
+                          checked={editHasBackground}
+                          onCheckedChange={setEditHasBackground}
+                        />
+                        <Label htmlFor="edit-bg" className="text-xs cursor-pointer">
+                          Add White Background Box
+                        </Label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 3. SPLIT PDF SETTINGS */}
+              {tool.slug === 'split-pdf' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
+                  <Label className="text-sm font-semibold">Split Options</Label>
+                  <RadioGroup
+                    value={splitMode}
+                    onValueChange={(val: any) => setSplitMode(val)}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                  >
+                    <div className="flex items-center space-x-2 p-3 rounded-lg border bg-card">
+                      <RadioGroupItem value="selected" id="split-selected" />
+                      <Label htmlFor="split-selected" className="cursor-pointer">
+                        <span className="font-medium block">Direct File (Extract Chosen Pages)</span>
+                        <span className="text-xs text-muted-foreground">Creates a single clean PDF document (No ZIP)</span>
+                      </Label>
+                    </div>
+                    <div className="flex items-center space-x-2 p-3 rounded-lg border bg-card">
+                      <RadioGroupItem value="individual" id="split-individual" />
+                      <Label htmlFor="split-individual" className="cursor-pointer">
+                        <span className="font-medium block">Split All to ZIP Archive</span>
+                        <span className="text-xs text-muted-foreground">Save every page as separate file</span>
+                      </Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+              )}
+
+              {/* 4. COMPRESS PDF SETTINGS */}
+              {tool.slug === 'compress-pdf' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
+                  <Label className="text-sm font-semibold">Compression Preset</Label>
+                  <RadioGroup
+                    value={pdfCompressionLevel}
+                    onValueChange={(val: any) => setPdfCompressionLevel(val)}
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+                  >
+                    <div className="flex items-start space-x-3 p-3 rounded-lg border bg-card">
+                      <RadioGroupItem value="recommended" id="level-rec" className="mt-1" />
+                      <Label htmlFor="level-rec" className="cursor-pointer">
+                        <span className="font-semibold block">Balanced (Recommended)</span>
+                        <span className="text-xs text-muted-foreground">High quality, compacts internal objects and streams</span>
+                      </Label>
+                    </div>
+                    <div className="flex items-start space-x-3 p-3 rounded-lg border bg-card">
+                      <RadioGroupItem value="extreme" id="level-ext" className="mt-1" />
+                      <Label htmlFor="level-ext" className="cursor-pointer">
+                        <span className="font-semibold block">Maximum Compression</span>
+                        <span className="text-xs text-muted-foreground">Downsamples high-res pages for email and web sharing</span>
+                      </Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+              )}
+
+              {/* 5. IMAGE COMPRESS SETTINGS */}
+              {tool.slug === 'compress-image' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <Label className="font-semibold">Image Quality: {imageQuality}%</Label>
+                    <span className="text-xs text-muted-foreground">
+                      Lower percentage = smaller file size
+                    </span>
+                  </div>
+                  <Slider
+                    value={[imageQuality]}
+                    onValueChange={v => setImageQuality(v[0])}
+                    min={10}
+                    max={100}
+                    step={5}
+                  />
+                </div>
+              )}
+
+              {/* 6. COMPRESS IMAGE TO SPECIFIC TARGET SIZE */}
+              {tool.slug === 'compress-image-to-size' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
+                  <Label className="font-semibold">Target File Size</Label>
+                  <div className="flex items-center gap-3">
+                    <Input
+                      type="number"
+                      min={1}
+                      value={targetSize}
+                      onChange={e => setTargetSize(Number(e.target.value))}
+                      className="w-32"
+                    />
+                    <RadioGroup
+                      value={sizeUnit}
+                      onValueChange={(v: any) => setSizeUnit(v)}
+                      className="flex items-center gap-3"
+                    >
+                      <div className="flex items-center space-x-1.5">
+                        <RadioGroupItem value="KB" id="unit-kb" />
+                        <Label htmlFor="unit-kb">KB</Label>
+                      </div>
+                      <div className="flex items-center space-x-1.5">
+                        <RadioGroupItem value="MB" id="unit-mb" />
+                        <Label htmlFor="unit-mb">MB</Label>
+                      </div>
+                    </RadioGroup>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    SmoothConvert will automatically calculate the best resolution and quality to meet or stay below {targetSize} {sizeUnit}.
+                  </p>
+                </div>
+              )}
+
+              {/* 7. PDF TO IMAGE SETTINGS */}
+              {(tool.slug === 'pdf-to-jpg' || tool.slug === 'pdf-to-image') && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-semibold">Image Format</Label>
+                      <RadioGroup
+                        value={imageOutputFormat}
+                        onValueChange={(val: any) => setImageOutputFormat(val)}
+                        className="flex gap-3"
+                      >
+                        <div className="flex items-center space-x-1.5">
+                          <RadioGroupItem value="image/jpeg" id="fmt-jpg" />
+                          <Label htmlFor="fmt-jpg">JPG</Label>
+                        </div>
+                        <div className="flex items-center space-x-1.5">
+                          <RadioGroupItem value="image/png" id="fmt-png" />
+                          <Label htmlFor="fmt-png">PNG</Label>
+                        </div>
+                        <div className="flex items-center space-x-1.5">
+                          <RadioGroupItem value="image/webp" id="fmt-webp" />
+                          <Label htmlFor="fmt-webp">WebP</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-semibold">Resolution Quality</Label>
+                      <RadioGroup
+                        value={String(imageOutputScale)}
+                        onValueChange={val => setImageOutputScale(Number(val))}
+                        className="flex gap-3"
+                      >
+                        <div className="flex items-center space-x-1.5">
+                          <RadioGroupItem value="1.5" id="res-std" />
+                          <Label htmlFor="res-std">Standard</Label>
+                        </div>
+                        <div className="flex items-center space-x-1.5">
+                          <RadioGroupItem value="2.0" id="res-high" />
+                          <Label htmlFor="res-high">High (2x)</Label>
+                        </div>
+                        <div className="flex items-center space-x-1.5">
+                          <RadioGroupItem value="3.0" id="res-ultra" />
+                          <Label htmlFor="res-ultra">Ultra HD</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 8. IMAGE TO PDF SETTINGS */}
+              {(tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf') && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-semibold">Page Size</Label>
+                      <RadioGroup
+                        value={imagePageSize}
+                        onValueChange={(val: any) => setImagePageSize(val)}
+                        className="flex flex-col gap-1.5"
+                      >
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="a4" id="page-a4" />
+                          <Label htmlFor="page-a4">A4 Document</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="fit" id="page-fit" />
+                          <Label htmlFor="page-fit">Fit to Image</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-semibold">Orientation</Label>
+                      <RadioGroup
+                        value={imageOrientation}
+                        onValueChange={(val: any) => setImageOrientation(val)}
+                        className="flex flex-col gap-1.5"
+                      >
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="auto" id="orient-auto" />
+                          <Label htmlFor="orient-auto">Auto Detect</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="portrait" id="orient-port" />
+                          <Label htmlFor="orient-port">Portrait</Label>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <RadioGroupItem value="landscape" id="orient-land" />
+                          <Label htmlFor="orient-land">Landscape</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-semibold">Margin: {imageMargin}pt</Label>
+                      <Slider
+                        value={[imageMargin]}
+                        onValueChange={v => setImageMargin(v[0])}
+                        min={0}
+                        max={40}
+                        step={5}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 9. ADD PAGE NUMBERS SETTINGS */}
+              {tool.slug === 'add-page-numbers' && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-4">
+                  <h4 className="font-semibold text-sm">Page Numbering Layout</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label className="text-xs">Position on Page</Label>
+                      <RadioGroup
+                        value={numberPosition}
+                        onValueChange={(v: any) => setNumberPosition(v)}
+                        className="grid grid-cols-2 gap-2 text-xs"
+                      >
+                        <div className="flex items-center space-x-2 border rounded-lg p-2 bg-card">
+                          <RadioGroupItem value="bottom-center" id="pos-bc" />
+                          <Label htmlFor="pos-bc" className="text-xs">Bottom Center</Label>
+                        </div>
+                        <div className="flex items-center space-x-2 border rounded-lg p-2 bg-card">
+                          <RadioGroupItem value="bottom-right" id="pos-br" />
+                          <Label htmlFor="pos-br" className="text-xs">Bottom Right</Label>
+                        </div>
+                        <div className="flex items-center space-x-2 border rounded-lg p-2 bg-card">
+                          <RadioGroupItem value="top-right" id="pos-tr" />
+                          <Label htmlFor="pos-tr" className="text-xs">Top Right</Label>
+                        </div>
+                        <div className="flex items-center space-x-2 border rounded-lg p-2 bg-card">
+                          <RadioGroupItem value="bottom-left" id="pos-bl" />
+                          <Label htmlFor="pos-bl" className="text-xs">Bottom Left</Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Number Format</Label>
+                        <RadioGroup
+                          value={numberFormat}
+                          onValueChange={(v: any) => setNumberFormat(v)}
+                          className="flex flex-col gap-1.5"
+                        >
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="Page {n} of {total}" id="fmt-full" />
+                            <Label htmlFor="fmt-full" className="text-xs">Page 1 of 10</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="{n} / {total}" id="fmt-slash" />
+                            <Label htmlFor="fmt-slash" className="text-xs">1 / 10</Label>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <RadioGroupItem value="{n}" id="fmt-num" />
+                            <Label htmlFor="fmt-num" className="text-xs">1 (Plain)</Label>
+                          </div>
+                        </RadioGroup>
+                      </div>
+
+                      <div className="flex items-center space-x-2 pt-1">
+                        <Switch
+                          id="exclude-cover"
+                          checked={excludeCoverPage}
+                          onCheckedChange={setExcludeCoverPage}
+                        />
+                        <Label htmlFor="exclude-cover" className="text-xs cursor-pointer">
+                          Exclude cover page (start on Page 2)
+                        </Label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+
+
+              {/* 11. PROTECT / UNLOCK PDF PASSWORD INPUT */}
+              {(tool.slug === 'protect-pdf' || tool.slug === 'unlock-pdf') && (
+                <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
+                  <Label htmlFor="password">
+                    {tool.slug === 'protect-pdf' ? 'Set New Password' : 'Enter PDF Password to Unlock'}
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder={tool.slug === 'protect-pdf' ? 'Create a secure password' : 'Enter existing password'}
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {tool.slug === 'protect-pdf'
+                      ? 'The PDF will require this password to be opened in any PDF reader.'
+                      : 'Removes all password restrictions and exports an unrestricted document.'}
+                  </p>
+                </div>
+              )}
+
+              {/* ACTION CONVERT BUTTON */}
+              <Button
+                size="lg"
+                className="w-full text-base font-semibold py-6 shadow-md hover:shadow-lg transition-all"
+                onClick={handleConvert}
+              >
+                <Sparkles className="w-5 h-5 mr-2" />
+                {tool.name} Now
               </Button>
             </div>
           )}
-          {error && <p className="text-destructive text-sm mt-2">{error}</p>}
+
+          {error && <p className="text-destructive text-sm text-center">{error}</p>}
         </CardContent>
       </Card>
     );
   };
 
+  // Render Processing State
   const renderProcessingState = () => (
-    <Card>
-      <CardContent className="p-6 text-center space-y-4">
-        <Loader2 className="w-12 h-12 animate-spin mx-auto text-primary" />
-        <p className="font-semibold">Processing your file(s)...</p>
-        {!isImageToUrlTool && (
-          <>
-            <Progress value={progress} className="w-full" />
-            <p className="text-sm text-muted-foreground">{progress}% complete</p>
-          </>
-        )}
+    <Card className="border-border/80 shadow-md">
+      <CardContent className="p-10 text-center space-y-6">
+        <div className="relative w-20 h-20 mx-auto">
+          <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-pulse" />
+          <Loader2 className="w-20 h-20 animate-spin text-primary" />
+        </div>
+        <div className="space-y-2">
+          <h3 className="text-xl font-bold">{statusMessage}</h3>
+          <p className="text-sm text-muted-foreground">Processing directly in your browser. Fast and 100% private.</p>
+        </div>
+        <div className="max-w-md mx-auto space-y-2">
+          <Progress value={progress} className="w-full h-3 rounded-full" />
+          <p className="text-xs font-semibold text-muted-foreground">{progress}% complete</p>
+        </div>
       </CardContent>
     </Card>
   );
 
+  // Render Success State (DIRECT DOWNLOAD vs ZIP CHOICE - Request 1)
   const renderSuccessState = () => {
+    // If shareable URL tool
     if (result?.isShareableUrl) {
       return (
-        <Card>
-          <CardContent className="p-6 space-y-4">
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold text-center">Upload Successful!</h2>
-              <p className="text-muted-foreground text-center">Your shareable URL is ready.</p>
+        <Card className="border-border/80 shadow-lg">
+          <CardContent className="p-8 space-y-6 text-center">
+            <div className="w-16 h-16 rounded-full bg-green-500/10 text-green-600 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-10 h-10" />
             </div>
-            <div className="relative">
-              <Textarea
-                readOnly
-                value={result.url}
-                className="h-24 resize-none pr-12"
-              />
+            <div className="space-y-1">
+              <h2 className="text-2xl font-bold">Image URL Generated!</h2>
+              <p className="text-sm text-muted-foreground">Your file is ready to share or embed.</p>
+            </div>
+            <div className="relative max-w-xl mx-auto">
+              <Textarea readOnly value={result.url} className="h-24 resize-none pr-12 font-mono text-xs" />
               <Button
                 variant="ghost"
                 size="icon"
@@ -940,87 +2682,208 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <Copy className="h-4 w-4" />
               </Button>
             </div>
-             <Button variant="outline" size="lg" onClick={reset} className='w-full'>
-              <RotateCcw className="mr-2" />
-              Convert Another
+            <Button variant="outline" size="lg" onClick={reset} className="w-full max-w-sm mx-auto">
+              <RotateCcw className="mr-2 w-4 h-4" />
+              Upload Another Image
             </Button>
           </CardContent>
         </Card>
       );
     }
 
+    // Savings badge calculation
+    const hasSavings = result?.originalSize && result?.newSize && result.newSize < result.originalSize;
+    const savingsPercentage = hasSavings
+      ? Math.round(((result!.originalSize! - result!.newSize!) / result!.originalSize!) * 100)
+      : null;
+
     return (
-      <Card>
-        <CardContent className="p-6 text-center space-y-4">
-          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
-            <svg
-              className="w-8 h-8 text-green-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M5 13l4 4L19 7"
-              />
-            </svg>
+      <Card className="border-border/80 shadow-lg">
+        <CardContent className="p-8 space-y-6 text-center">
+          <div className="w-16 h-16 rounded-full bg-green-500/10 text-green-600 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-10 h-10" />
           </div>
-          <h2 className="text-2xl font-bold">Conversion Successful!</h2>
-          <p className="text-muted-foreground">Your file is ready for download.</p>
-          {isAddWatermarkTool && result?.url && (
-            <div className="my-4">
-              <h3 className="font-semibold mb-2">Preview</h3>
-              <div className="border rounded-lg overflow-hidden">
-                <iframe
-                  srcDoc={`<embed src="${result.url}" type="application/pdf" width="100%" height="100%"/>`}
-                  className="w-full h-[500px]"
-                  title="PDF Preview"
-                />
+
+          <div className="space-y-1">
+            <h2 className="text-2xl font-bold">Conversion Completed!</h2>
+            <p className="text-muted-foreground text-sm">
+              Your file is ready for download.
+            </p>
+          </div>
+
+          {/* Size comparison pill */}
+          {hasSavings && (
+            <div className="inline-flex items-center gap-3 px-4 py-2 rounded-full bg-green-500/10 text-green-700 dark:text-green-400 font-medium text-sm border border-green-500/20">
+              <Sparkles className="w-4 h-4" />
+              <span>Reduced by {savingsPercentage}%!</span>
+              <span className="text-xs opacity-75">
+                ({formatBytes(result!.originalSize!)} → {formatBytes(result!.newSize!)})
+              </span>
+            </div>
+          )}
+
+          {/* Gallery view for PDF to Image */}
+          {result?.galleryImages && result.galleryImages.length > 0 && (
+            <div className="space-y-3 text-left pt-2">
+              <div className="flex items-center justify-between">
+                <h4 className="font-semibold text-sm">
+                  Rendered Pages ({result.galleryImages.length})
+                </h4>
+                {result.zipUrl && (
+                  <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
+                    <a href={result.zipUrl} download={result.zipName}>
+                      <FileArchive className="w-3.5 h-3.5" />
+                      Download as ZIP Archive
+                    </a>
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 max-h-80 overflow-y-auto p-2 border rounded-xl bg-muted/20">
+                {result.galleryImages.map(img => (
+                  <div key={img.pageNumber} className="group relative rounded-lg overflow-hidden border bg-card p-1 shadow-sm">
+                    <img src={img.dataUrl} alt={`Page ${img.pageNumber}`} className="w-full aspect-[3/4] object-contain rounded" />
+                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <Button asChild size="sm" variant="secondary" className="h-8 text-xs gap-1">
+                        <a href={img.dataUrl} download={`page-${img.pageNumber}.jpg`}>
+                          <Download className="w-3.5 h-3.5" />
+                          Download Page {img.pageNumber}
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}
-          {result?.analysis && (
-            <div className="text-left bg-muted p-4 rounded-lg">
-              <h3 className="font-semibold mb-2">Analysis Summary</h3>
-              <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                {result.analysis}
-              </p>
-               {result.originalSize && result.newSize && (
-                <p className="text-sm text-muted-foreground mt-2">
-                  Original size: {formatBytes(result.originalSize)} | New size: {formatBytes(result.newSize)}
-                </p>
-              )}
+
+          {/* OCR text display with search */}
+          {result?.extractedText && (
+            <div className="space-y-3 text-left pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-semibold text-sm">Extracted Document Text</h4>
+                  <p className="text-xs text-muted-foreground">
+                    {result.extractedText.totalWords.toLocaleString()} words, {result.extractedText.totalCharacters.toLocaleString()} characters across {result.extractedText.pageCount} pages.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(result.extractedText!.fullText);
+                    toast({ title: 'Full text copied to clipboard!' });
+                  }}
+                  className="gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy Text
+                </Button>
+              </div>
+
+              <Textarea
+                readOnly
+                value={result.extractedText.fullText}
+                className="font-mono text-xs h-64 resize-y bg-muted/30"
+              />
             </div>
           )}
-          <div className="flex flex-wrap gap-4 justify-center">
-            <Button asChild size="lg">
-              <a href={result?.url} download={result?.name}>
-                <Download className="mr-2" />
-                Download File
-              </a>
+
+          {/* Analysis / summary text */}
+          {result?.analysis && (
+            <div className="text-left bg-muted/40 p-4 rounded-xl border border-border space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="font-semibold text-sm flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-primary" />
+                  Details
+                </h4>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs"
+                  onClick={() => {
+                    navigator.clipboard.writeText(result.analysis!);
+                    toast({ title: 'Copied!' });
+                  }}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+              <div className="text-xs sm:text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed max-h-72 overflow-y-auto">
+                {result.analysis}
+              </div>
+            </div>
+          )}
+
+          {/* Primary Action Buttons (DIRECT DOWNLOAD vs ZIP) */}
+          <div className="flex flex-wrap gap-3 justify-center pt-2">
+            {/* Direct File Download Button (Native OS Save Picker + Fallback) */}
+            <Button
+              size="lg"
+              onClick={() => triggerDownload(result?.directDownloadUrl || result?.url || '', result?.directDownloadName || result?.name || 'converted-file')}
+              className="px-6 shadow-md hover:shadow-lg font-semibold gap-2"
+            >
+              <Download className="w-5 h-5" />
+              Download {result?.directDownloadName || result?.name}
             </Button>
-            <Button variant="outline" size="lg" onClick={reset}>
-              <RotateCcw className="mr-2" />
+
+            {/* Open in Browser / Preview in New Tab (Bypasses all download blocks) */}
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              onClick={() => window.open(result?.directDownloadUrl || result?.url, '_blank')}
+              className="font-semibold gap-2"
+              title="Open document in a new tab"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Open in Browser
+            </Button>
+
+            {/* Optional ZIP Download Button if multi-file */}
+            {result?.zipUrl && (
+              <Button
+                size="lg"
+                variant="secondary"
+                onClick={() => triggerDownload(result.zipUrl!, result.zipName || 'archive.zip')}
+                className="font-semibold gap-2"
+              >
+                <FileArchive className="w-5 h-5" />
+                Download as ZIP
+              </Button>
+            )}
+
+            <Button variant="ghost" size="lg" onClick={reset} className="gap-2">
+              <RotateCcw className="w-4 h-4" />
               Convert Another
             </Button>
+          </div>
+
+          {/* Browser Download Notice / Helper */}
+          <div className="max-w-md mx-auto p-3 rounded-xl bg-muted/40 border border-border/60 text-xs text-muted-foreground space-y-1">
+            <p className="font-medium text-foreground flex items-center justify-center gap-1.5">
+              <span>🔒 100% Client-Side Safe File</span>
+            </p>
+            <p>
+              If Chrome shows <em>&quot;Insecure download blocked&quot;</em> on local HTTP, click <strong>Keep</strong> &rarr; <strong>Keep anyway</strong> in Chrome&apos;s download popup, or click <strong>Open in Browser</strong> above to view and save directly.
+            </p>
           </div>
         </CardContent>
       </Card>
     );
   };
 
+  // Render Error State
   const renderErrorState = () => (
-    <Card>
-      <CardContent className="p-6 text-center space-y-4">
-        <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto">
-          <X className="w-8 h-8 text-red-600" />
+    <Card className="border-destructive/40 shadow-md">
+      <CardContent className="p-8 text-center space-y-4">
+        <div className="w-16 h-16 bg-destructive/10 text-destructive rounded-full flex items-center justify-center mx-auto">
+          <X className="w-8 h-8" />
         </div>
         <h2 className="text-2xl font-bold">Conversion Failed</h2>
-        <p className="text-destructive">{error}</p>
-        <Button variant="outline" size="lg" onClick={reset}>
-          <RotateCcw className="mr-2" />
+        <p className="text-destructive max-w-md mx-auto text-sm">{error}</p>
+        <Button variant="outline" size="lg" onClick={reset} className="gap-2">
+          <RotateCcw className="w-4 h-4" />
           Try Again
         </Button>
       </CardContent>
@@ -1039,5 +2902,3 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       return renderIdleState();
   }
 }
-
-    

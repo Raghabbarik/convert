@@ -1,361 +1,342 @@
 'use client';
 
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useUser, useAuth } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuGroup,
 } from '@/components/ui/dropdown-menu';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { signOut } from 'firebase/auth';
-import { useToast } from '@/hooks/use-toast';
 import { tools, iconMap } from '@/lib/tools';
-import { ChevronDown, Search } from 'lucide-react';
-import React from 'react';
-import { Skeleton } from './ui/skeleton';
+import { ChevronDown, Search, Menu, X, Sparkles, ShieldCheck } from 'lucide-react';
 import { Input } from './ui/input';
+import { ThemeToggle } from './theme-toggle';
+import { Badge } from './ui/badge';
 
-const organizeTools = tools.filter(
-  (tool) =>
-    tool.slug === 'merge-pdf' ||
-    tool.slug === 'split-pdf' ||
-    tool.slug === 'remove-pages' ||
-    tool.slug === 'extract-pages' ||
-    tool.slug === 'organize-pdf' ||
-    tool.slug === 'scan-to-pdf'
-);
-const optimizeTools = tools.filter(
-  (tool) =>
-    tool.slug === 'compress-pdf' ||
-    tool.slug === 'ocr-pdf'
-);
-const convertToPdfTools = tools.filter(
-  (tool) =>
-    tool.slug === 'jpg-to-pdf' ||
-    tool.slug === 'word-to-pdf' ||
-    tool.slug === 'powerpoint-to-pdf' ||
-    tool.slug === 'excel-to-pdf' ||
-    tool.slug === 'html-to-pdf' ||
-    tool.slug === 'image-to-pdf'
-);
-const convertFromPdfTools = tools.filter(
-  (tool) =>
-    tool.slug === 'pdf-to-jpg' ||
-    tool.slug === 'pdf-to-word' ||
-    tool.slug === 'pdf-to-powerpoint' ||
-    tool.slug === 'pdf-to-excel' ||
-    tool.slug === 'pdf-to-pdfa' ||
-    tool.slug === 'pdf-to-image'
-);
-const editPdfTools = tools.filter(
-  (tool) =>
-    tool.slug === 'rotate-pdf' ||
-    tool.slug === 'add-page-numbers' ||
-    tool.slug === 'add-watermark'
-);
-const pdfSecurityTools = tools.filter(
-  (tool) =>
-    tool.slug === 'unlock-pdf' ||
-    tool.slug === 'protect-pdf'
-);
+const organizeTools = tools.filter(t => t.category === 'Organize PDF');
+const optimizeTools = tools.filter(t => t.category === 'Optimize PDF');
+const convertToPdfTools = tools.filter(t => t.category === 'Convert to PDF');
+const convertFromPdfTools = tools.filter(t => t.category === 'Convert from PDF');
+const editPdfTools = tools.filter(t => t.category === 'Edit PDF');
+const securityTools = tools.filter(t => t.category === 'PDF Security');
 
 type HeaderProps = {
   onSearchChange?: (query: string) => void;
 };
 
 export function Header({ onSearchChange }: HeaderProps) {
-  const { user, isUserLoading } = useUser();
-  const auth = useAuth();
-  const router = useRouter();
-  const { toast } = useToast();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState('');
 
-  const handleLogout = async () => {
-    try {
-      await signOut(auth);
-      toast({
-        title: 'Logged Out',
-        description: 'You have been successfully logged out.',
-      });
-      router.push('/');
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Logout Failed',
-        description: error.message,
-      });
-    }
-  };
-
-  const getInitials = (firstName?: string, lastName?: string) => {
-    const firstInitial = firstName ? firstName.charAt(0) : '';
-    const lastInitial = lastName ? lastName.charAt(0) : '';
-    return `${firstInitial}${lastInitial}`.toUpperCase();
+  const handleSearchInput = (val: string) => {
+    setSearchValue(val);
+    onSearchChange?.(val);
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-16 items-center">
-        <div className="mr-8 flex">
-          <Link href="/" className="flex items-center space-x-2">
-            <span className="font-bold text-2xl font-logo">
-              <span className="text-foreground">Swift</span>
-              <span className="text-primary">Convert</span>
+    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+      <div className="container flex h-16 items-center justify-between gap-4">
+        {/* Brand Logo */}
+        <div className="flex items-center gap-6">
+          <Link href="/" className="flex items-center gap-2 group">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-primary to-indigo-500 flex items-center justify-center text-white shadow-md shadow-primary/20 group-hover:scale-105 transition-transform">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <span className="font-extrabold text-xl tracking-tight">
+              <span>Smooth</span>
+              <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
+                Convert
+              </span>
             </span>
           </Link>
-        </div>
-        <nav className="hidden md:flex flex-1 items-center space-x-6 text-sm font-medium">
-          <Link
-            href="/merge-pdf"
-            className="transition-colors hover:text-foreground/80 text-foreground/60"
-          >
-            Merge PDF
-          </Link>
-          <Link
-            href="/split-pdf"
-            className="transition-colors hover:text-foreground/80 text-foreground/60"
-          >
-            Split PDF
-          </Link>
-          <Link
-            href="/compress-pdf"
-            className="transition-colors hover:text-foreground/80 text-foreground/60"
-          >
-            Compress PDF
-          </Link>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="flex items-center gap-1 transition-colors hover:text-foreground/80 text-foreground/60 px-0"
-              >
-                Convert PDF
-                <ChevronDown className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-[600px]" align="start">
-              <div className="grid grid-cols-2 gap-4 p-4">
-                <React.Fragment>
-                  <div className="flex flex-col space-y-2">
-                    <DropdownMenuLabel className="font-semibold text-base p-0">
+
+          {/* Desktop Navigation */}
+          <nav className="hidden lg:flex items-center space-x-1 text-sm font-medium">
+            <Link
+              href="/merge-pdf"
+              className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
+            >
+              Merge PDF
+            </Link>
+            <Link
+              href="/split-pdf"
+              className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
+            >
+              Split PDF
+            </Link>
+            <Link
+              href="/compress-pdf"
+              className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
+            >
+              Compress PDF
+            </Link>
+            <Link
+              href="/resize-image"
+              className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
+            >
+              Resize Image
+            </Link>
+            <Link
+              href="/edit-pdf"
+              className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
+            >
+              Edit PDF
+            </Link>
+
+            {/* Convert PDF Menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="flex items-center gap-1 px-3 py-1.5 text-foreground/70 hover:text-foreground hover:bg-muted/60"
+                >
+                  Convert
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-[520px] p-4" align="start">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <DropdownMenuLabel className="text-xs uppercase font-bold text-muted-foreground tracking-wider mb-2">
                       Convert to PDF
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {convertToPdfTools.map((tool) => {
-                      const Icon = iconMap[tool.iconName];
-                      return (
-                        <DropdownMenuItem key={tool.slug} asChild>
-                          <Link
-                            href={`/${tool.slug}`}
-                            className="flex items-center gap-2"
-                          >
-                            <Icon className="h-4 w-4" style={{color: tool.color}} />
-                            {tool.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      );
-                    })}
+                    <div className="space-y-1">
+                      {convertToPdfTools.slice(0, 5).map(tool => {
+                        const Icon = iconMap[tool.iconName];
+                        return (
+                          <DropdownMenuItem key={tool.slug} asChild className="cursor-pointer">
+                            <Link href={`/${tool.slug}`} className="flex items-center gap-2.5 py-1.5">
+                              <span
+                                className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-white"
+                                style={{ backgroundColor: tool.color }}
+                              >
+                                <Icon className="w-3.5 h-3.5" />
+                              </span>
+                              <span className="text-sm font-medium">{tool.name}</span>
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="flex flex-col space-y-2">
-                    <DropdownMenuLabel className="font-semibold text-base p-0">
+
+                  <div>
+                    <DropdownMenuLabel className="text-xs uppercase font-bold text-muted-foreground tracking-wider mb-2">
                       Convert from PDF
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {convertFromPdfTools.map((tool) => {
-                      const Icon = iconMap[tool.iconName];
-                      return (
-                        <DropdownMenuItem key={tool.slug} asChild>
-                          <Link
-                            href={`/${tool.slug}`}
-                            className="flex items-center gap-2"
-                          >
-                            <Icon className="h-4 w-4" style={{color: tool.color}} />
-                            {tool.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      );
-                    })}
+                    <div className="space-y-1">
+                      {convertFromPdfTools.slice(0, 5).map(tool => {
+                        const Icon = iconMap[tool.iconName];
+                        return (
+                          <DropdownMenuItem key={tool.slug} asChild className="cursor-pointer">
+                            <Link href={`/${tool.slug}`} className="flex items-center gap-2.5 py-1.5">
+                              <span
+                                className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-white"
+                                style={{ backgroundColor: tool.color }}
+                              >
+                                <Icon className="w-3.5 h-3.5" />
+                              </span>
+                              <span className="text-sm font-medium">{tool.name}</span>
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </div>
                   </div>
-                </React.Fragment>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                className="flex items-center gap-1 transition-colors hover:text-foreground/80 text-foreground/60 px-0"
-              >
-                All PDF Tools
-                <ChevronDown className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-[600px]" align="start">
-              <div className="grid grid-cols-3 gap-4 p-4">
-                <React.Fragment>
-                  <div className="flex flex-col space-y-2">
-                    <DropdownMenuLabel className="font-semibold text-base p-0">
-                      Organize PDF
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            {/* All Tools Menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="flex items-center gap-1 px-3 py-1.5 text-foreground/70 hover:text-foreground hover:bg-muted/60"
+                >
+                  All Tools
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-[640px] p-4 max-h-[480px] overflow-y-auto" align="start">
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <DropdownMenuLabel className="text-xs uppercase font-bold text-muted-foreground tracking-wider mb-2">
+                      Organize
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {organizeTools.map((tool) => {
-                      const Icon = iconMap[tool.iconName];
-                      return (
-                        <DropdownMenuItem key={tool.slug} asChild>
-                          <Link
-                            href={`/${tool.slug}`}
-                            className="flex items-center gap-2"
-                          >
-                            <Icon className="h-4 w-4" style={{color: tool.color}} />
-                            {tool.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      );
-                    })}
+                    <div className="space-y-1">
+                      {organizeTools.map(t => {
+                        const Icon = iconMap[t.iconName];
+                        return (
+                          <DropdownMenuItem key={t.slug} asChild className="cursor-pointer">
+                            <Link href={`/${t.slug}`} className="flex items-center gap-2 text-xs py-1">
+                              <Icon className="w-3.5 h-3.5 text-primary" />
+                              <span>{t.name}</span>
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="flex flex-col space-y-2">
-                    <DropdownMenuLabel className="font-semibold text-base p-0">
-                      Optimize PDF
+
+                  <div>
+                    <DropdownMenuLabel className="text-xs uppercase font-bold text-muted-foreground tracking-wider mb-2">
+                      Edit & Protect
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {optimizeTools.map((tool) => {
-                      const Icon = iconMap[tool.iconName];
-                      return (
-                        <DropdownMenuItem key={tool.slug} asChild>
-                          <Link
-                            href={`/${tool.slug}`}
-                            className="flex items-center gap-2"
-                          >
-                            <Icon className="h-4 w-4" style={{color: tool.color}} />
-                            {tool.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      );
-                    })}
+                    <div className="space-y-1">
+                      {[...editPdfTools, ...securityTools].map(t => {
+                        const Icon = iconMap[t.iconName];
+                        return (
+                          <DropdownMenuItem key={t.slug} asChild className="cursor-pointer">
+                            <Link href={`/${t.slug}`} className="flex items-center gap-2 text-xs py-1">
+                              <Icon className="w-3.5 h-3.5 text-indigo-500" />
+                              <span>{t.name}</span>
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="flex flex-col space-y-2">
-                    <DropdownMenuLabel className="font-semibold text-base p-0">
-                      Edit PDF
+
+                  <div>
+                    <DropdownMenuLabel className="text-xs uppercase font-bold text-muted-foreground tracking-wider mb-2">
+                      Optimize & Images
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {editPdfTools.map((tool) => {
-                      const Icon = iconMap[tool.iconName];
-                      return (
-                        <DropdownMenuItem key={tool.slug} asChild>
-                          <Link
-                            href={`/${tool.slug}`}
-                            className="flex items-center gap-2"
-                          >
-                            <Icon className="h-4 w-4" style={{color: tool.color}} />
-                            {tool.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      );
-                    })}
+                    <div className="space-y-1">
+                      {optimizeTools.map(t => {
+                        const Icon = iconMap[t.iconName];
+                        return (
+                          <DropdownMenuItem key={t.slug} asChild className="cursor-pointer">
+                            <Link href={`/${t.slug}`} className="flex items-center gap-2 text-xs py-1">
+                              <Icon className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>{t.name}</span>
+                            </Link>
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="flex flex-col space-y-2">
-                    <DropdownMenuLabel className="font-semibold text-base p-0">
-                      PDF Security
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {pdfSecurityTools.map((tool) => {
-                      const Icon = iconMap[tool.iconName];
-                      return (
-                        <DropdownMenuItem key={tool.slug} asChild>
-                          <Link
-                            href={`/${tool.slug}`}
-                            className="flex items-center gap-2"
-                          >
-                            <Icon className="h-4 w-4" style={{color: tool.color}} />
-                            {tool.name}
-                          </Link>
-                        </DropdownMenuItem>
-                      );
-                    })}
-                  </div>
-                </React.Fragment>
-              </div>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </nav>
-        <div className="flex flex-1 items-center justify-end space-x-4">
-           <div className="relative w-full max-w-sm">
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </nav>
+        </div>
+
+        {/* Right Search, Theme Toggle & Free Badge */}
+        <div className="flex items-center gap-3">
+          {/* Live Search Input */}
+          <div className="relative hidden sm:block w-48 md:w-60">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              type="search"
+              placeholder="Search tools..."
+              value={searchValue}
+              onChange={e => handleSearchInput(e.target.value)}
+              className="pl-9 h-9 text-xs bg-muted/50 border-border/60 rounded-xl focus:bg-background transition-colors"
+            />
+          </div>
+
+          <Badge variant="secondary" className="hidden md:inline-flex text-[11px] font-medium py-1 px-2.5 bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
+            Free • No Signup
+          </Badge>
+
+          {/* Dark / Light Theme Toggle */}
+          <ThemeToggle />
+
+          {/* Mobile Hamburger Menu Toggle */}
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden h-9 w-9"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle Menu"
+          >
+            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
+        </div>
+      </div>
+
+      {/* Mobile Drawer Navigation */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden border-t border-border bg-background/95 backdrop-blur-md p-4 space-y-4 max-h-[calc(100vh-4rem)] overflow-y-auto">
+          {/* Mobile Search */}
+          <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search for a tool..."
-              className="pl-10 bg-muted"
-              onChange={(e) => onSearchChange?.(e.target.value)}
+              placeholder="Search all tools..."
+              value={searchValue}
+              onChange={e => handleSearchInput(e.target.value)}
+              className="pl-9 h-10 text-sm bg-muted/60"
             />
           </div>
-           {isUserLoading ? (
-            <div className="flex items-center space-x-2">
-              <Skeleton className="h-8 w-16" />
-              <Skeleton className="h-8 w-24" />
-            </div>
-          ) : user ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    className="relative h-8 w-8 rounded-full"
-                  >
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage
-                        src={user.photoURL ?? ''}
-                        alt={user.displayName ?? 'User'}
-                      />
-                      <AvatarFallback>
-                        {getInitials(
-                          user.displayName?.split(' ')[0],
-                          user.displayName?.split(' ')[1]
-                        )}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent className="w-56" align="end" forceMount>
-                  <DropdownMenuLabel className="font-normal">
-                    <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none">
-                        {user.displayName}
-                      </p>
-                      <p className="text-xs leading-none text-muted-foreground">
-                        {user.email}
-                      </p>
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.push('/profile')}>
-                    Profile
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push('/history')}>
-                    History
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={handleLogout}>
-                    Log out
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <nav className="flex items-center space-x-2">
-                <Button variant="ghost" asChild>
-                  <Link href="/login">Login</Link>
-                </Button>
-                <Button asChild>
-                  <Link href="/signup">Sign Up</Link>
-                </Button>
-              </nav>
-            )}
+
+          <div className="grid grid-cols-2 gap-2 pt-2">
+            <Link
+              href="/merge-pdf"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
+            >
+              Merge PDF
+            </Link>
+            <Link
+              href="/split-pdf"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
+            >
+              Split PDF
+            </Link>
+            <Link
+              href="/compress-pdf"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
+            >
+              Compress PDF
+            </Link>
+            <Link
+              href="/resize-image"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
+            >
+              Resize Image
+            </Link>
+            <Link
+              href="/edit-pdf"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
+            >
+              Edit PDF
+            </Link>
+            <Link
+              href="/image-to-pdf"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
+            >
+              Image to PDF
+            </Link>
+          </div>
+
+          <div className="space-y-1 pt-2 border-t">
+            <p className="text-xs uppercase font-bold text-muted-foreground tracking-wider mb-2">
+              Popular Tools
+            </p>
+            {tools.slice(0, 10).map(tool => (
+              <Link
+                key={tool.slug}
+                href={`/${tool.slug}`}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between py-2 px-1 text-sm border-b border-border/40 hover:text-primary"
+              >
+                <span>{tool.name}</span>
+                <span className="text-xs text-muted-foreground">{tool.category}</span>
+              </Link>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </header>
   );
 }

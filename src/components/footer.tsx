@@ -1,95 +1,96 @@
 import Link from 'next/link';
-import { Github, Twitter as XIcon } from 'lucide-react';
-
-const DiscordIcon = (props: React.SVGProps<SVGSVGElement>) => (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      {...props}
-    >
-      <path d="M19.54 0c-1.356 0-2.647.385-3.815.99a8.88 8.88 0 0 0-3.454 0A10.22 10.22 0 0 0 8.46.99C7.293.385 6.002 0 4.646 0 3.326 0 .75 1.115.75 4.333c0 1.71.625 3.28 1.688 4.473-1.01.75-1.688 1.688-1.688 2.836 0 .23.024.45.07.662C.073 14.38.75 18.067.75 18.067l3.28-2.02a13.33 13.33 0 0 0 3.394 1.48 13.06 13.06 0 0 0 3.812 0 13.2 13.2 0 0 0 3.396-1.48l3.28 2.02s.677-3.687.02-5.746a5.07 5.07 0 0 0 .07-.662c0-1.148-.68-2.086-1.69-2.836C22.625 7.613 23.25 6.043 23.25 4.333 23.25 1.115 20.875 0 19.54 0zm-5.07 10.748c-1.012 0-1.838-.9-1.838-2.003s.826-2.003 1.838-2.003c1.01 0 1.836.9 1.836 2.003s-.826 2.003-1.836 2.003zm-6.088 0c-1.012 0-1.838-.9-1.838-2.003s.826-2.003 1.838-2.003c1.012 0 1.838.9 1.838 2.003s-.826 2.003-1.838 2.003z" />
-    </svg>
-);
-
+import { Github, Twitter as XIcon, Sparkles } from 'lucide-react';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
   return (
-    <footer className="bg-muted/30 border-t mt-12">
+    <footer className="bg-muted/40 border-t border-border/80 mt-16">
       <div className="container mx-auto px-4 md:px-6 py-12">
-        <div className="grid gap-12 lg:grid-cols-6">
-            <div className="lg:col-span-2">
-                 <Link href="/" className="flex items-center space-x-2">
-                    <span className="font-bold text-2xl font-logo">
-                    <span className="text-foreground">Swift</span>
-                    <span className="text-primary">Convert</span>
-                    </span>
-                </Link>
-                <p className="text-muted-foreground mt-4">
-                    Your all-in-one file conversion solution.
-                </p>
-                <div className="flex space-x-4 mt-6">
-                    <Link href="#" className="text-muted-foreground hover:text-foreground">
-                        <Github className="h-6 w-6" />
-                    </Link>
-                    <Link href="#" className="text-muted-foreground hover:text-foreground">
-                        <DiscordIcon className="h-6 w-6" />
-                    </Link>
-                    <Link href="#" className="text-muted-foreground hover:text-foreground">
-                        <XIcon className="h-6 w-6" />
-                    </Link>
-                </div>
+        <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+          <div className="lg:col-span-1 space-y-4">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary to-indigo-500 flex items-center justify-center text-white shadow-sm">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <span className="font-extrabold text-xl tracking-tight">
+                <span>Smooth</span>
+                <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
+                  Convert
+                </span>
+              </span>
+            </Link>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Your free, private, and all-in-one in-browser file studio. Rebuild, convert, organize, and compress PDFs and images with zero server uploads.
+            </p>
+            <div className="flex space-x-3 pt-1">
+              <Link href="https://github.com" target="_blank" rel="noreferrer" aria-label="GitHub" className="text-muted-foreground hover:text-foreground">
+                <Github className="h-4 w-4" />
+              </Link>
+              <Link href="https://twitter.com" target="_blank" rel="noreferrer" aria-label="Twitter" className="text-muted-foreground hover:text-foreground">
+                <XIcon className="h-4 w-4" />
+              </Link>
             </div>
-          <div className="lg:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-8">
-            <div>
-              <h4 className="font-semibold text-foreground mb-4">Solutions</h4>
-              <ul className="space-y-2">
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">SaaS</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Company Website</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">E-commerce</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Web Apps</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">CMS</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold text-foreground mb-4">Tools</h4>
-              <ul className="space-y-2">
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Merge PDF</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Split PDF</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Compress PDF</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Image Converter</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Image to URL</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold text-foreground mb-4">Resources</h4>
-              <ul className="space-y-2">
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Guides</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">News</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Topic Scenarios</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Changelog</Link></li>
-              </ul>
-            </div>
-            <div>
-              <h4 className="font-semibold text-foreground mb-4">Related Products</h4>
-              <ul className="space-y-2">
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Edge Acceleration</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Edge Media</Link></li>
-                <li><Link href="#" className="text-muted-foreground hover:text-foreground">Edge Functions</Link></li>
-              </ul>
-            </div>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-xs tracking-wider uppercase text-foreground mb-3">Organize PDF</h4>
+            <ul className="space-y-2 text-xs text-muted-foreground">
+              <li><Link href="/merge-pdf" className="hover:text-foreground transition-colors">Merge PDF</Link></li>
+              <li><Link href="/split-pdf" className="hover:text-foreground transition-colors">Split PDF</Link></li>
+              <li><Link href="/remove-pages" className="hover:text-foreground transition-colors">Remove Pages</Link></li>
+              <li><Link href="/extract-pages" className="hover:text-foreground transition-colors">Extract Pages</Link></li>
+              <li><Link href="/organize-pdf" className="hover:text-foreground transition-colors">Organize Pages</Link></li>
+              <li><Link href="/scan-to-pdf" className="hover:text-foreground transition-colors">Scan to PDF</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-xs tracking-wider uppercase text-foreground mb-3">Convert & Optimize</h4>
+            <ul className="space-y-2 text-xs text-muted-foreground">
+              <li><Link href="/compress-pdf" className="hover:text-foreground transition-colors">Compress PDF</Link></li>
+              <li><Link href="/compress-image" className="hover:text-foreground transition-colors">Compress Image</Link></li>
+              <li><Link href="/resize-image" className="hover:text-foreground transition-colors">Resize Image</Link></li>
+              <li><Link href="/pdf-to-jpg" className="hover:text-foreground transition-colors">PDF to JPG</Link></li>
+              <li><Link href="/jpg-to-pdf" className="hover:text-foreground transition-colors">JPG to PDF</Link></li>
+              <li><Link href="/pdf-to-word" className="hover:text-foreground transition-colors">PDF to Word</Link></li>
+              <li><Link href="/word-to-pdf" className="hover:text-foreground transition-colors">Word to PDF</Link></li>
+              <li><Link href="/excel-to-pdf" className="hover:text-foreground transition-colors">Excel to PDF</Link></li>
+              <li><Link href="/ocr-pdf" className="hover:text-foreground transition-colors">OCR Text Extractor</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-xs tracking-wider uppercase text-foreground mb-3">Security & Edit</h4>
+            <ul className="space-y-2 text-xs text-muted-foreground">
+              <li><Link href="/edit-pdf" className="hover:text-foreground transition-colors">Edit PDF</Link></li>
+              <li><Link href="/rotate-pdf" className="hover:text-foreground transition-colors">Rotate PDF</Link></li>
+              <li><Link href="/add-page-numbers" className="hover:text-foreground transition-colors">Add Page Numbers</Link></li>
+              <li><Link href="/add-watermark" className="hover:text-foreground transition-colors">Add Watermark</Link></li>
+              <li><Link href="/protect-pdf" className="hover:text-foreground transition-colors">Protect PDF</Link></li>
+              <li><Link href="/unlock-pdf" className="hover:text-foreground transition-colors">Unlock PDF</Link></li>
+              <li><Link href="/summarize-pdf" className="hover:text-foreground transition-colors">AI Summarize PDF</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="font-semibold text-xs tracking-wider uppercase text-foreground mb-3">Company & Trust</h4>
+            <ul className="space-y-2 text-xs text-muted-foreground">
+              <li><Link href="/about" className="hover:text-foreground transition-colors">About Us</Link></li>
+              <li><Link href="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link></li>
+              <li><Link href="/terms" className="hover:text-foreground transition-colors">Terms of Service</Link></li>
+              <li><Link href="/contact" className="hover:text-foreground transition-colors">Contact Support</Link></li>
+              <li className="pt-2 text-[11px] text-primary font-medium">🔒 100% In-Browser Privacy</li>
+            </ul>
           </div>
         </div>
 
-        <div className="mt-12 border-t pt-8 flex flex-col md:flex-row items-center justify-between">
-          <p className="text-sm text-muted-foreground">
-            &copy; {currentYear} SwiftConvert. All Rights Reserved.
-          </p>
-          <div className="flex space-x-4 mt-4 md:mt-0">
-             <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Privacy Policy</Link>
-             <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Legal</Link>
-             <Link href="#" className="text-sm text-muted-foreground hover:text-foreground">Cookie Policy</Link>
+        <div className="mt-12 border-t border-border/60 pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4">
+          <p>&copy; {currentYear} SmoothConvert. All rights reserved. Zero server uploads.</p>
+          <div className="flex flex-wrap gap-4">
+            <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
+            <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+            <Link href="/about" className="hover:text-foreground transition-colors">About</Link>
+            <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
           </div>
         </div>
       </div>

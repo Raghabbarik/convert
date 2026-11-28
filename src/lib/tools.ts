@@ -24,6 +24,8 @@ import {
   ShieldCheck,
   RotateCcw,
   Target,
+  Camera,
+  Scaling,
 } from 'lucide-react';
 
 export type Tool = {
@@ -61,6 +63,8 @@ export const iconMap = {
   EyeOff,
   ShieldCheck,
   Target,
+  Camera,
+  Scaling,
 };
 
 export const tools: Tool[] = [
@@ -117,11 +121,11 @@ export const tools: Tool[] = [
   {
     slug: 'scan-to-pdf',
     name: 'Scan to PDF',
-    description: 'Scan documents directly to PDF format.',
-    iconName: 'FileScan',
-    icon: FileScan,
+    description: 'Scan documents with your camera directly to PDF format.',
+    iconName: 'Camera',
+    icon: Camera,
     color: 'hsl(3, 80%, 62%)',
-    accept: ['image/jpeg', 'image/png'],
+    accept: 'image/jpeg,image/png,image/*',
     category: 'Organize PDF',
   },
   {
@@ -152,6 +156,16 @@ export const tools: Tool[] = [
     icon: Target,
     color: 'hsl(92, 49%, 51%)',
     accept: 'image/jpeg,image/png',
+    category: 'Optimize PDF',
+  },
+  {
+    slug: 'resize-image',
+    name: 'Resize Image',
+    description: 'Resize JPG, PNG, and WebP images by exact pixels, percentage, or social media presets.',
+    iconName: 'Scaling',
+    icon: Scaling,
+    color: 'hsl(92, 49%, 51%)',
+    accept: 'image/jpeg,image/png,image/webp,image/*',
     category: 'Optimize PDF',
   },
   {
@@ -262,6 +276,16 @@ export const tools: Tool[] = [
     color: 'hsl(47, 98%, 52%)',
     accept: 'application/pdf',
     category: 'Convert from PDF',
+  },
+  {
+    slug: 'edit-pdf',
+    name: 'Edit PDF',
+    description: 'Add text, annotations, headers, dates, and notes directly to any page of your PDF.',
+    iconName: 'SquarePen',
+    icon: SquarePen,
+    color: 'hsl(283, 75%, 53%)',
+    accept: 'application/pdf',
+    category: 'Edit PDF',
   },
   {
     slug: 'rotate-pdf',

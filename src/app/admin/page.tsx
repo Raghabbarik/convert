@@ -23,7 +23,7 @@ export default function AdminPage() {
           Admin Panel
         </h1>
         <p className="text-muted-foreground">
-          Manage your SwiftConvert application.
+          Manage your SmoothConvert application.
         </p>
       </div>
 
