@@ -1,459 +1,553 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
-import jsQR from 'jsqr';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { Button } from '@/components/ui/button';
 import {
   Camera,
   Upload,
   AlertCircle,
-  Video,
-  X,
+  ExternalLink,
+  Copy,
+  RefreshCw,
+  CheckCircle2,
   Sparkles,
-  Info,
-  Lock,
-  ArrowRight,
+  SwitchCamera,
+  QrCode,
+  Link as LinkIcon,
+  X,
   ShieldCheck,
+  Zap,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useToast } from '@/hooks/use-toast';
 
 interface CertificateScannerProps {
   onScanResult?: (data: string, sig: string) => void;
   className?: string;
+  autoStart?: boolean;
 }
 
-export function CertificateScanner({ onScanResult, className }: CertificateScannerProps) {
+export function CertificateScanner({
+  onScanResult,
+  className,
+  autoStart = true,
+}: CertificateScannerProps) {
   const router = useRouter();
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { toast } = useToast();
+
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const containerId = 'smoothconvert-qr-reader-container';
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement>(null);
-  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const isStartingRef = useRef(false);
 
-  const [stream, setStream] = useState<MediaStream | null>(null);
-  const [isLiveScanning, setIsLiveScanning] = useState(false);
-  const [permissionBlocked, setPermissionBlocked] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [scannedResult, setScannedResult] = useState<string | null>(null);
+  const [isProcessingFile, setIsProcessingFile] = useState(false);
+  const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
 
-  // Check if WebRTC getUserMedia is available
-  const isWebRtcSupported = () => {
-    return (
-      typeof window !== 'undefined' &&
-      typeof navigator !== 'undefined' &&
-      Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-    );
+  // Synthetic audio beep notification on successful scan
+  const playBeep = () => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.18);
+    } catch {}
   };
 
-  // Launch live WebRTC camera stream with progressive fallbacks
-  const startLiveCamera = async () => {
-    try {
-      setScanError(null);
-      setPermissionBlocked(false);
-
-      if (stream) {
-        stream.getTracks().forEach(t => t.stop());
-      }
-
-      if (!isWebRtcSupported()) {
-        const isHttp = typeof window !== 'undefined' && window.location.protocol === 'http:' && window.location.hostname !== 'localhost';
-        if (isHttp) {
-          setScanError('Live camera requires HTTPS or localhost. Please tap "Snap QR with Phone Camera" below, which works immediately without HTTPS restrictions!');
-        } else {
-          setScanError('Your browser does not support live streaming. Please use "Snap QR with Phone Camera" below.');
-        }
-        return;
-      }
-
-      let mediaStream: MediaStream | null = null;
-      try {
-        // Attempt 1: back camera
-        mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
-      } catch (err1) {
+  // Process decoded QR text
+  const handleDecodedText = useCallback(
+    (decodedText: string) => {
+      playBeep();
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
         try {
-          // Attempt 2: generic environment facing mode
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'environment' },
-            audio: false,
-          });
-        } catch (err2) {
-          // Attempt 3: any available video input
-          mediaStream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
-        }
+          navigator.vibrate([100, 50, 100]);
+        } catch {}
       }
 
-      if (mediaStream) {
-        setStream(mediaStream);
-        setIsLiveScanning(true);
-        if (videoRef.current) {
-          videoRef.current.srcObject = mediaStream;
-          videoRef.current.play().catch(() => {});
-        }
-      }
-    } catch (err: any) {
-      console.error('Camera access error:', err);
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        setPermissionBlocked(true);
-        setScanError('Browser camera permission is blocked.');
-      } else {
-        setScanError(`Unable to start camera stream: ${err.message || 'Device error'}`);
-      }
-      setIsLiveScanning(false);
-    }
-  };
+      setScannedResult(decodedText);
 
-  const stopLiveCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach(t => t.stop());
-      setStream(null);
-    }
-    setIsLiveScanning(false);
-  };
+      // Stop camera once scanned to save battery and freeze view
+      if (scannerRef.current) {
+        try {
+          if (scannerRef.current.isScanning) {
+            scannerRef.current.stop().catch(() => {});
+          }
+        } catch {}
+        setIsScanning(false);
+      }
 
-  // Process decoded QR URL or text
-  const handleDecodedString = (text: string) => {
-    try {
+      // Check if it is a certificate verification URL
       let urlObj: URL | null = null;
       try {
-        urlObj = new URL(text);
+        urlObj = new URL(decodedText);
       } catch {
-        if (text.includes('verify?')) {
-          urlObj = new URL(text, 'https://dummy.com');
+        if (decodedText.includes('verify?') || decodedText.startsWith('/verify')) {
+          urlObj = new URL(decodedText, 'https://smoothconvert.vercel.app');
         }
       }
 
       if (urlObj && urlObj.searchParams.has('data') && urlObj.searchParams.has('sig')) {
         const data = urlObj.searchParams.get('data')!;
         const sig = urlObj.searchParams.get('sig')!;
-        stopLiveCamera();
         if (onScanResult) {
           onScanResult(data, sig);
-        } else {
-          router.push(`/verify?data=${encodeURIComponent(data)}&sig=${encodeURIComponent(sig)}`);
         }
-        return true;
       }
+    },
+    [onScanResult]
+  );
 
-      // Check if it's a raw json string
-      try {
-        const parsed = JSON.parse(text);
-        if (parsed.data && parsed.sig) {
-          stopLiveCamera();
-          if (onScanResult) {
-            onScanResult(parsed.data, parsed.sig);
-          } else {
-            router.push(`/verify?data=${encodeURIComponent(parsed.data)}&sig=${encodeURIComponent(parsed.sig)}`);
-          }
-          return true;
+  // Stop scanner safely
+  const stopScanner = useCallback(async () => {
+    try {
+      if (scannerRef.current) {
+        if (scannerRef.current.isScanning) {
+          await scannerRef.current.stop();
         }
-      } catch {}
-
-      setScanError('The scanned QR code is not a valid SmoothConvert certificate verification code.');
-      return false;
-    } catch (e: any) {
-      setScanError(`QR Parse error: ${e.message}`);
-      return false;
+        await scannerRef.current.clear();
+      }
+    } catch (e) {
+      console.warn('Stop scanner warn:', e);
     }
+    setIsScanning(false);
+    setIsStarting(false);
+  }, []);
+
+  // Start live camera QR scanner
+  const startScanner = useCallback(
+    async (mode: 'environment' | 'user' = facingMode) => {
+      if (isStartingRef.current) return;
+      isStartingRef.current = true;
+      setIsStarting(true);
+      setCameraError(null);
+      setScannedResult(null);
+
+      try {
+        // Stop any running instance
+        if (scannerRef.current) {
+          try {
+            if (scannerRef.current.isScanning) {
+              await scannerRef.current.stop();
+            }
+            await scannerRef.current.clear();
+          } catch {}
+        }
+
+        const element = document.getElementById(containerId);
+        if (!element) {
+          isStartingRef.current = false;
+          setIsStarting(false);
+          return;
+        }
+
+        const html5QrCode = new Html5Qrcode(containerId, {
+          formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+          verbose: false,
+        });
+        scannerRef.current = html5QrCode;
+
+        // Configuration for ultra-fast instant scanning
+        const config: any = {
+          fps: 20, // 20 scans per second
+          experimentalFeatures: {
+            useBarCodeDetectorIfSupported: true, // Hardware accelerated scanning on Android Chrome/Safari
+          },
+        };
+
+        let started = false;
+
+        // Attempt 1: Start with chosen facing mode
+        try {
+          await html5QrCode.start(
+            { facingMode: mode },
+            config,
+            (decodedText: string) => handleDecodedText(decodedText),
+            () => {} // Frame miss noop
+          );
+          started = true;
+        } catch (envErr) {
+          console.warn('FacingMode camera start failed, querying device list...', envErr);
+          // Attempt 2: Select rear camera from device enumeration
+          try {
+            const devices = await Html5Qrcode.getCameras();
+            if (devices && devices.length > 0) {
+              const backCam =
+                devices.find((d) => /back|rear|environment/i.test(d.label)) ||
+                devices[devices.length - 1];
+              await html5QrCode.start(
+                backCam.id,
+                config,
+                (decodedText: string) => handleDecodedText(decodedText),
+                () => {}
+              );
+              started = true;
+            } else {
+              throw envErr;
+            }
+          } catch (deviceErr) {
+            console.warn('Device fallback failed, trying default user camera...', deviceErr);
+            // Attempt 3: Any available camera
+            await html5QrCode.start(
+              { facingMode: 'user' },
+              config,
+              (decodedText: string) => handleDecodedText(decodedText),
+              () => {}
+            );
+            started = true;
+          }
+        }
+
+        if (started) {
+          setIsScanning(true);
+        }
+      } catch (err: any) {
+        console.error('Html5Qrcode start error:', err);
+        setIsScanning(false);
+        const errMsg = String(err?.message || err);
+        if (
+          err?.name === 'NotAllowedError' ||
+          errMsg.includes('Permission') ||
+          errMsg.includes('permission')
+        ) {
+          setCameraError(
+            'Camera access is blocked in your browser. Tap the 🔒 lock icon in Chrome address bar > Site Settings > Allow Camera, or tap "Snap with Phone Camera" below.'
+          );
+        } else {
+          setCameraError(
+            'Live video feed is unavailable. You can tap "Snap with Phone Camera" below to scan instantly with your phone camera.'
+          );
+        }
+      } finally {
+        isStartingRef.current = false;
+        setIsStarting(false);
+      }
+    },
+    [facingMode, handleDecodedText]
+  );
+
+  // Switch between rear and front cameras
+  const toggleFacingMode = async () => {
+    const nextMode = facingMode === 'environment' ? 'user' : 'environment';
+    setFacingMode(nextMode);
+    await stopScanner();
+    await startScanner(nextMode);
   };
 
-  // Continuous frame scanning for live video feed
+  // Auto-start camera when component mounts
   useEffect(() => {
-    if (!isLiveScanning) return;
+    let isMounted = true;
 
-    let animationFrameId: number;
-    const scanFrame = () => {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-
-      if (video && video.readyState === video.HAVE_ENOUGH_DATA && canvas) {
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const code = jsQR(imageData.data, imageData.width, imageData.height, {
-            inversionAttempts: 'dontInvert',
-          });
-
-          if (code && code.data) {
-            const found = handleDecodedString(code.data);
-            if (found) return; // Terminate loop upon successful detection
-          }
+    if (autoStart) {
+      const timer = setTimeout(() => {
+        if (isMounted) {
+          startScanner();
         }
-      }
+      }, 200);
 
-      animationFrameId = requestAnimationFrame(scanFrame);
-    };
-
-    animationFrameId = requestAnimationFrame(scanFrame);
+      return () => {
+        isMounted = false;
+        clearTimeout(timer);
+      };
+    }
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      isMounted = false;
     };
-  }, [isLiveScanning]);
+  }, [autoStart, startScanner]);
 
-  // Clean up camera on unmount
+  // Clean up scanner on unmount
   useEffect(() => {
     return () => {
-      if (stream) {
-        stream.getTracks().forEach(t => t.stop());
+      if (scannerRef.current) {
+        try {
+          if (scannerRef.current.isScanning) {
+            scannerRef.current.stop().catch(() => {});
+          }
+        } catch {}
       }
     };
-  }, [stream]);
+  }, []);
 
-  // Handle image capture from native camera or gallery file upload
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Handle image upload or native camera snapshot
+  const handleFileScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setIsProcessing(true);
-    setScanError(null);
-    setPermissionBlocked(false);
+    setIsProcessingFile(true);
+    setCameraError(null);
 
     try {
-      const img = new Image();
-      const objectUrl = URL.createObjectURL(file);
-      img.src = objectUrl;
+      const html5QrCode = scannerRef.current || new Html5Qrcode(containerId);
+      scannerRef.current = html5QrCode;
 
-      await new Promise<void>((resolve, reject) => {
-        img.onload = () => resolve();
-        img.onerror = () => reject(new Error('Failed to load image'));
-      });
-
-      URL.revokeObjectURL(objectUrl);
-
-      const canvas = document.createElement('canvas');
-      const maxDimension = 1280;
-      let targetWidth = img.width;
-      let targetHeight = img.height;
-
-      // Scale down high-megapixel mobile camera photos for instant decoding
-      if (targetWidth > maxDimension || targetHeight > maxDimension) {
-        if (targetWidth > targetHeight) {
-          targetHeight = Math.round((targetHeight * maxDimension) / targetWidth);
-          targetWidth = maxDimension;
-        } else {
-          targetWidth = Math.round((targetWidth * maxDimension) / targetHeight);
-          targetHeight = maxDimension;
-        }
-      }
-
-      canvas.width = targetWidth;
-      canvas.height = targetHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('Canvas context unavailable');
-      }
-
-      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
-      const imageData = ctx.getImageData(0, 0, targetWidth, targetHeight);
-
-      // Attempt 1: Regular scan
-      let code = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: 'attemptBoth',
-      });
-
-      // Attempt 2: If not found, try original resolution if scaled
-      if (!code && (img.width !== targetWidth || img.height !== targetHeight)) {
-        canvas.width = img.width;
-        canvas.height = img.height;
-        ctx.drawImage(img, 0, 0);
-        const rawImageData = ctx.getImageData(0, 0, img.width, img.height);
-        code = jsQR(rawImageData.data, rawImageData.width, rawImageData.height, {
-          inversionAttempts: 'attemptBoth',
-        });
-      }
-
-      setIsProcessing(false);
-
-      if (code && code.data) {
-        handleDecodedString(code.data);
-      } else {
-        setScanError('No QR code could be found in this image. Please ensure the QR code is clearly focused and well-lit, then try again.');
-      }
+      const decodedText = await html5QrCode.scanFile(file, true);
+      setIsProcessingFile(false);
+      handleDecodedText(decodedText);
     } catch (err: any) {
-      console.error(err);
-      setIsProcessing(false);
-      setScanError(`Failed to process image: ${err.message}`);
+      console.error('File scan error:', err);
+      setIsProcessingFile(false);
+      setCameraError(
+        'Could not detect a QR code in this photo. Please make sure the QR code is clearly visible and well-lit.'
+      );
     }
 
     e.target.value = '';
   };
 
+  const isUrl =
+    scannedResult &&
+    (scannedResult.startsWith('http://') ||
+      scannedResult.startsWith('https://') ||
+      scannedResult.startsWith('www.'));
+
+  const fullUrl =
+    isUrl && !scannedResult?.startsWith('http://') && !scannedResult?.startsWith('https://')
+      ? `https://${scannedResult}`
+      : scannedResult || '';
+
+  const isCertificateUrl =
+    scannedResult &&
+    (scannedResult.includes('/verify?') ||
+      scannedResult.includes('data=') && scannedResult.includes('sig='));
+
   return (
     <div className={className}>
-      <canvas ref={canvasRef} className="hidden" />
-
-      {/* Native Phone Camera Input: 100% reliable on Android & iOS, bypasses WebRTC permissions */}
+      {/* Hidden file inputs for permission-free native camera capture */}
       <input
         ref={nativeCameraInputRef}
         type="file"
         accept="image/*"
         capture="environment"
         className="hidden"
-        onChange={handleFileUpload}
+        onChange={handleFileScan}
       />
-
-      {/* Gallery Photo Input */}
       <input
-        ref={galleryInputRef}
+        ref={fileInputRef}
         type="file"
         accept="image/*"
         className="hidden"
-        onChange={handleFileUpload}
+        onChange={handleFileScan}
       />
 
-      {!isLiveScanning ? (
-        <div className="p-6 sm:p-8 border-2 border-dashed rounded-2xl bg-card border-border/80 text-center space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto shadow-sm">
-            <Camera className="w-7 h-7" />
+      <div className="p-4 sm:p-7 border-2 border-dashed rounded-3xl bg-card border-border/80 text-center space-y-4 shadow-sm">
+        {/* Header */}
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold mb-1">
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Instant Camera Scanner</span>
           </div>
+          <h3 className="text-lg sm:text-xl font-bold font-headline text-foreground">
+            Point Camera at Any QR Code
+          </h3>
+          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+            Scans automatically in real time and displays the decoded link immediately.
+          </p>
+        </div>
 
-          <div className="space-y-1.5 max-w-md mx-auto">
-            <h4 className="font-bold text-lg text-foreground">Scan Certificate QR Code</h4>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Scan the QR code printed on any certificate to instantly verify its cryptographic HMAC-SHA256 signature.
-            </p>
-          </div>
+        {/* Live Video Viewfinder Container */}
+        <div className="relative max-w-sm mx-auto rounded-2xl overflow-hidden bg-black shadow-xl border border-border aspect-square flex items-center justify-center">
+          {/* Html5Qrcode Reader mounts here */}
+          <div
+            id={containerId}
+            className="w-full h-full [&_video]:!w-full [&_video]:!h-full [&_video]:!object-cover [&_video]:!rounded-2xl"
+          />
 
-          {/* PERMISSION BLOCKED NOTICE & STEP-BY-STEP INSTRUCTIONS */}
-          {permissionBlocked && (
-            <div className="p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-left space-y-3 max-w-lg mx-auto">
-              <div className="flex items-start gap-2.5 text-destructive">
-                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                <div>
-                  <h5 className="font-bold text-sm">Browser Camera Permission Blocked</h5>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Your web browser has blocked access to the live webcam.
-                  </p>
-                </div>
+          {/* Loading / Starting Indicator */}
+          {isStarting && (
+            <div className="absolute inset-0 bg-background/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center animate-pulse">
+                <Camera className="w-6 h-6" />
               </div>
+              <p className="text-xs font-semibold text-foreground">Starting camera scanner...</p>
+              <p className="text-[11px] text-muted-foreground">Preparing instant QR detection</p>
+            </div>
+          )}
 
-              <div className="p-3 rounded-xl bg-background/80 border border-border/60 text-xs space-y-2 text-foreground">
-                <p className="font-semibold text-xs text-primary">How to unblock in 5 seconds:</p>
-                <ul className="list-disc list-inside space-y-1 text-muted-foreground text-[11px] leading-relaxed">
-                  <li><strong>On Android (Chrome):</strong> Tap the <strong>Tune / Lock icon 🔒</strong> in your address bar &rarr; <strong>Permissions</strong> &rarr; Set <strong>Camera</strong> to <strong>Allow</strong> &rarr; Refresh page.</li>
-                  <li><strong>On iPhone (Safari):</strong> Tap <strong>aA</strong> in the search bar &rarr; <strong>Website Settings</strong> &rarr; Set <strong>Camera</strong> to <strong>Allow</strong>.</li>
-                  <li><strong>On Desktop:</strong> Click the camera icon with red cross ❌ on the right side of the address bar and select &quot;Always allow&quot;.</li>
-                </ul>
+          {/* Inactive / Paused View */}
+          {!isScanning && !isStarting && (
+            <div className="absolute inset-0 bg-background/95 flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
+              <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-sm">
+                <Camera className="w-7 h-7" />
               </div>
-
-              {/* Instant 1-click fallback button that never needs permissions */}
-              <Button
-                size="sm"
-                onClick={() => nativeCameraInputRef.current?.click()}
-                className="w-full gap-2 bg-primary hover:bg-primary/90 text-white font-semibold text-xs py-5"
-              >
-                <Camera className="w-4 h-4" />
-                Tap Here to Snap Photo Directly (No Permission Needed!)
+              <p className="text-xs text-muted-foreground max-w-xs">
+                Camera is currently stopped. Tap below to resume live scanning.
+              </p>
+              <Button size="sm" onClick={() => startScanner()} className="gap-2">
+                <Camera className="w-4 h-4" /> Start Camera Scanner
               </Button>
             </div>
           )}
 
-          {scanError && !permissionBlocked && (
-            <div className="p-3.5 text-destructive bg-destructive/10 rounded-xl text-xs sm:text-sm max-w-md mx-auto text-left flex items-start gap-2.5 border border-destructive/20">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{scanError}</span>
-            </div>
+          {/* Animated Laser Reticle when Camera is Actively Scanning */}
+          {isScanning && (
+            <>
+              {/* Corner brackets */}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 z-10">
+                <div className="relative w-48 h-48 sm:w-56 sm:h-56 rounded-2xl border-2 border-primary/50 shadow-[0_0_20px_rgba(98,70,234,0.25)]">
+                  <div className="absolute -top-1 -left-1 w-5 h-5 border-t-4 border-l-4 border-primary rounded-tl-lg" />
+                  <div className="absolute -top-1 -right-1 w-5 h-5 border-t-4 border-r-4 border-primary rounded-tr-lg" />
+                  <div className="absolute -bottom-1 -left-1 w-5 h-5 border-b-4 border-l-4 border-primary rounded-bl-lg" />
+                  <div className="absolute -bottom-1 -right-1 w-5 h-5 border-b-4 border-r-4 border-primary rounded-br-lg" />
+                </div>
+              </div>
+
+              {/* Viewfinder Controls (Flip camera, Pause) */}
+              <div className="absolute top-3 right-3 flex items-center gap-2 z-20">
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  onClick={toggleFacingMode}
+                  className="h-8 w-8 rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm"
+                  title="Switch Camera (Front/Back)"
+                >
+                  <SwitchCamera className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  onClick={stopScanner}
+                  className="h-8 w-8 rounded-full bg-black/60 text-white hover:bg-black/80 backdrop-blur-sm"
+                  title="Pause Scanner"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            </>
           )}
-
-          {/* Primary Action Buttons */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md mx-auto pt-1">
-            {/* Native Phone Camera: Opens device camera app without WebRTC prompt */}
-            <Button
-              size="lg"
-              disabled={isProcessing}
-              onClick={() => nativeCameraInputRef.current?.click()}
-              className="w-full sm:w-auto flex-1 gap-2 bg-primary hover:bg-primary/90 text-white shadow-md font-semibold text-sm py-6"
-            >
-              <Camera className="w-5 h-5" />
-              {isProcessing ? 'Analyzing Image...' : 'Snap QR with Phone Camera'}
-            </Button>
-
-            {/* Live WebRTC Stream */}
-            <Button
-              variant="outline"
-              size="lg"
-              onClick={startLiveCamera}
-              className="w-full sm:w-auto flex-1 gap-2 text-sm py-6 border-border/80 hover:border-primary/50"
-            >
-              <Video className="w-5 h-5 text-muted-foreground" />
-              Live Camera Stream
-            </Button>
-          </div>
-
-          {/* Secondary Action: Photo Gallery */}
-          <div className="pt-1 flex items-center justify-center gap-4 text-xs text-muted-foreground">
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={() => galleryInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 hover:text-primary transition-colors underline-offset-4 hover:underline"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              {isProcessing ? 'Processing image...' : 'Upload QR Image from Gallery'}
-            </button>
-          </div>
-
-          {/* Helpful Tip */}
-          <div className="p-3 rounded-xl bg-muted/40 border border-border/50 max-w-md mx-auto text-left flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              <strong className="text-foreground">Tip:</strong> Tapping <strong>&quot;Snap QR with Phone Camera&quot;</strong> uses your phone&apos;s native camera app and will never be blocked by browser permission errors.
-            </p>
-          </div>
         </div>
-      ) : (
-        /* Live WebRTC Viewfinder */
-        <div className="space-y-3">
-          <div className="relative aspect-[4/3] max-w-md mx-auto rounded-2xl overflow-hidden bg-black shadow-xl border border-border">
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className="w-full h-full object-cover"
-            />
 
-            {/* Target Reticle Overlay */}
-            <div className="absolute inset-10 border-2 border-emerald-400/80 rounded-2xl pointer-events-none flex flex-col items-center justify-center animate-pulse">
-              <div className="w-12 h-12 border-t-2 border-l-2 border-emerald-400 absolute top-0 left-0" />
-              <div className="w-12 h-12 border-t-2 border-r-2 border-emerald-400 absolute top-0 right-0" />
-              <div className="w-12 h-12 border-b-2 border-l-2 border-emerald-400 absolute bottom-0 left-0" />
-              <div className="w-12 h-12 border-b-2 border-r-2 border-emerald-400 absolute bottom-0 right-0" />
-              <span className="text-[11px] font-semibold text-emerald-300 bg-black/60 px-3 py-1 rounded-full backdrop-blur-sm">
-                Align Certificate QR in frame
-              </span>
+        {/* ERROR / NOTICE MESSAGE */}
+        {cameraError && (
+          <div className="p-3.5 text-destructive bg-destructive/10 rounded-2xl text-xs max-w-md mx-auto text-left flex items-start gap-2.5 border border-destructive/20 animate-in fade-in">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold text-foreground">Camera Notice:</p>
+              <p>{cameraError}</p>
+            </div>
+          </div>
+        )}
+
+        {/* INSTANT SCANNED RESULT CARD (Directly displays the link on screen!) */}
+        {scannedResult && (
+          <div className="p-5 rounded-2xl bg-emerald-500/10 border-2 border-emerald-500/40 text-left max-w-md mx-auto space-y-3 shadow-md animate-in fade-in zoom-in-95">
+            <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm">
+              <CheckCircle2 className="w-5 h-5 shrink-0" />
+              <span>QR Code Scanned Successfully!</span>
             </div>
 
-            <Button
-              variant="secondary"
-              size="icon"
-              className="absolute top-3 right-3 rounded-full bg-black/60 text-white hover:bg-black/80 h-9 w-9"
-              onClick={stopLiveCamera}
-            >
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
+            <div className="space-y-1">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                <LinkIcon className="w-3.5 h-3.5 text-primary" /> Decoded Link / Result:
+              </span>
+              <div className="p-3 rounded-xl bg-background border border-border/80 font-mono text-xs break-all text-foreground select-all max-h-32 overflow-y-auto font-medium">
+                {scannedResult}
+              </div>
+            </div>
 
-          <div className="text-center">
-            <Button variant="ghost" size="sm" onClick={stopLiveCamera} className="text-xs text-muted-foreground">
-              Close Live Stream
-            </Button>
+            {/* Quick Action Buttons */}
+            <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+              {/* If it's a URL: Open Link Directly */}
+              {isUrl && (
+                <Button
+                  size="sm"
+                  asChild
+                  className="w-full sm:w-auto flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs h-9"
+                >
+                  <a href={fullUrl} target="_blank" rel="noopener noreferrer">
+                    Open Link Directly <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </Button>
+              )}
+
+              {/* If it is a certificate verification link */}
+              {isCertificateUrl && (
+                <Button
+                  size="sm"
+                  variant="default"
+                  onClick={() => {
+                    let navUrl = scannedResult;
+                    if (navUrl.startsWith('http://') || navUrl.startsWith('https://')) {
+                      const u = new URL(navUrl);
+                      navUrl = `/verify${u.search}`;
+                    }
+                    router.push(navUrl);
+                  }}
+                  className="w-full sm:w-auto flex-1 gap-1.5 text-xs h-9 bg-primary text-primary-foreground font-semibold"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" /> Verify Certificate
+                </Button>
+              )}
+
+              {/* Copy Link Button */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard.writeText(scannedResult);
+                  toast({ title: 'Link copied to clipboard!' });
+                }}
+                className="w-full sm:w-auto flex-1 gap-1.5 text-xs h-9 border-border/80"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy Link
+              </Button>
+
+              {/* Scan Another Button */}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setScannedResult(null);
+                  startScanner();
+                }}
+                className="text-xs h-9 text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw className="w-3.5 h-3.5 mr-1" /> Scan Another
+              </Button>
+            </div>
           </div>
+        )}
+
+        {/* ALTERNATIVE CAPTURE OPTIONS */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1 max-w-md mx-auto">
+          {/* Native Phone Camera (Bypasses browser permission limits) */}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isProcessingFile}
+            onClick={() => nativeCameraInputRef.current?.click()}
+            className="w-full sm:w-auto flex-1 gap-1.5 text-xs border-border/80 py-5"
+          >
+            <Camera className="w-4 h-4 text-primary" />
+            {isProcessingFile ? 'Scanning...' : 'Snap with Phone Camera'}
+          </Button>
+
+          {/* Upload QR Image from Gallery */}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isProcessingFile}
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full sm:w-auto flex-1 gap-1.5 text-xs border-border/80 py-5"
+          >
+            <Upload className="w-4 h-4" />
+            Upload QR Image
+          </Button>
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -50,7 +50,7 @@ export default async function VerifyPage({ searchParams }: VerifyPageProps) {
     <>
       <Header />
 
-      <main className="min-h-screen bg-muted/20 py-8 px-4 sm:px-6 md:py-14">
+      <main className="min-h-screen bg-muted/20 pt-6 pb-28 px-4 sm:px-6 sm:py-14">
         <div className="container mx-auto max-w-2xl space-y-6">
           {/* Top Verification Header */}
           <div className="text-center space-y-2">
