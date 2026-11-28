@@ -18,8 +18,6 @@ import {
   ShieldCheck,
   CameraOff,
   Lock,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -46,6 +44,7 @@ export function CertificateScanner({
 
   const [isStarting, setIsStarting] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
+  const [hasPermission, setHasPermission] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scannedResult, setScannedResult] = useState<string | null>(null);
@@ -84,7 +83,7 @@ export function CertificateScanner({
 
       setScannedResult(decodedText);
 
-      // Stop camera once scanned to freeze and save power
+      // Stop camera once scanned to freeze view and save battery
       if (scannerRef.current) {
         try {
           if (scannerRef.current.isScanning) {
@@ -131,7 +130,7 @@ export function CertificateScanner({
     setIsStarting(false);
   }, []);
 
-  // Start live camera QR scanner
+  // Internal start scanner using Html5Qrcode
   const startScanner = useCallback(
     async (mode: 'environment' | 'user' = facingMode) => {
       if (isStartingRef.current) return;
@@ -182,9 +181,9 @@ export function CertificateScanner({
           );
           started = true;
           setIsBlocked(false);
+          setHasPermission(true);
         } catch (envErr: any) {
           console.warn('FacingMode camera start failed:', envErr);
-          // If explicitly blocked by user or policy, throw to handle gracefully
           if (
             envErr?.name === 'NotAllowedError' ||
             String(envErr).includes('Permission') ||
@@ -208,6 +207,7 @@ export function CertificateScanner({
               );
               started = true;
               setIsBlocked(false);
+              setHasPermission(true);
             } else {
               throw envErr;
             }
@@ -228,12 +228,14 @@ export function CertificateScanner({
             );
             started = true;
             setIsBlocked(false);
+            setHasPermission(true);
           }
         }
 
         if (started) {
           setIsScanning(true);
           setIsBlocked(false);
+          setHasPermission(true);
         }
       } catch (err: any) {
         console.error('Html5Qrcode camera error:', err);
@@ -249,11 +251,11 @@ export function CertificateScanner({
           setIsBlocked(true);
           setShowUnblockGuide(true);
           setCameraError(
-            'Camera permission is blocked in your browser. You can still scan instantly using "Snap with Phone Camera" below, or unblock live video using the steps below.'
+            'Camera permission is blocked in your browser. Tap the 🔒 lock icon in Chrome address bar to Allow Camera, or tap "Snap with Phone Camera" below.'
           );
         } else {
           setCameraError(
-            'Live video camera is currently unavailable. Tap "Snap with Phone Camera" below to scan with your phone camera.'
+            'Live video camera is unavailable. You can tap "Snap with Phone Camera" below to scan with your phone camera.'
           );
         }
       } finally {
@@ -264,6 +266,49 @@ export function CertificateScanner({
     [facingMode, handleDecodedText]
   );
 
+  // USER ACTION: Request camera permission directly via browser prompt and start scanning
+  const requestCameraPermissionAndStart = async () => {
+    setIsStarting(true);
+    setCameraError(null);
+    setIsBlocked(false);
+
+    try {
+      // Direct call to getUserMedia inside trusted user gesture triggers native browser prompt!
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const tempStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+        // Stop the temp stream immediately so Html5Qrcode can bind to the camera cleanly
+        tempStream.getTracks().forEach((track) => track.stop());
+      }
+
+      setHasPermission(true);
+      setIsBlocked(false);
+      // Now start the QR scanner immediately
+      await startScanner('environment');
+    } catch (err: any) {
+      console.error('Permission request failed:', err);
+      setIsStarting(false);
+      const errMsg = String(err?.message || err);
+      const isPermDenied =
+        err?.name === 'NotAllowedError' ||
+        err?.name === 'PermissionDeniedError' ||
+        errMsg.toLowerCase().includes('permission') ||
+        errMsg.toLowerCase().includes('notallowed');
+
+      if (isPermDenied) {
+        setIsBlocked(true);
+        setShowUnblockGuide(true);
+        setCameraError(
+          'Camera permission was dismissed or blocked. Tap the 🔒 lock icon in your address bar to Allow Camera, or tap "Snap with Phone Camera" below.'
+        );
+      } else {
+        setCameraError('Unable to open camera: ' + (err?.message || 'Camera unavailable'));
+      }
+    }
+  };
+
   // Switch between rear and front cameras
   const toggleFacingMode = async () => {
     const nextMode = facingMode === 'environment' ? 'user' : 'environment';
@@ -272,36 +317,47 @@ export function CertificateScanner({
     await startScanner(nextMode);
   };
 
-  // Check browser permissions on mount and auto-start
+  // Query permissions on load: if ALREADY granted, auto-start camera
   useEffect(() => {
     let isMounted = true;
 
-    // Check if permission is already explicitly denied
     if (typeof navigator !== 'undefined' && navigator.permissions) {
       try {
         navigator.permissions
           .query({ name: 'camera' as any })
           .then((status) => {
-            if (isMounted && status.state === 'denied') {
+            if (!isMounted) return;
+            if (status.state === 'granted') {
+              setHasPermission(true);
+              setIsBlocked(false);
+              // Safe to auto-start because permission is already granted by user
+              if (autoStart) {
+                startScanner('environment');
+              }
+            } else if (status.state === 'denied') {
               setIsBlocked(true);
-              setShowUnblockGuide(true);
+              setHasPermission(false);
+            } else {
+              // 'prompt' - user has not been asked yet, wait for user click to avoid silent block
+              setHasPermission(false);
+              setIsBlocked(false);
             }
+
+            status.onchange = () => {
+              if (!isMounted) return;
+              if (status.state === 'granted') {
+                setIsBlocked(false);
+                setHasPermission(true);
+                startScanner('environment');
+              } else if (status.state === 'denied') {
+                setIsBlocked(true);
+              }
+            };
           })
-          .catch(() => {});
+          .catch(() => {
+            // Permissions query not supported (e.g. older iOS Safari), keep default prompt state
+          });
       } catch {}
-    }
-
-    if (autoStart) {
-      const timer = setTimeout(() => {
-        if (isMounted) {
-          startScanner();
-        }
-      }, 200);
-
-      return () => {
-        isMounted = false;
-        clearTimeout(timer);
-      };
     }
 
     return () => {
@@ -408,12 +464,12 @@ export function CertificateScanner({
 
           {/* STATE 1: Starting Indicator */}
           {isStarting && (
-            <div className="absolute inset-0 bg-background/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
+            <div className="absolute inset-0 bg-background/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3 z-10 animate-in fade-in">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center animate-pulse">
                 <Camera className="w-6 h-6" />
               </div>
-              <p className="text-xs font-semibold text-foreground">Starting camera scanner...</p>
-              <p className="text-[11px] text-muted-foreground">Preparing instant QR detection</p>
+              <p className="text-xs font-semibold text-foreground">Opening camera scanner...</p>
+              <p className="text-[11px] text-muted-foreground">Please allow camera access when prompted</p>
             </div>
           )}
 
@@ -443,7 +499,7 @@ export function CertificateScanner({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => startScanner()}
+                  onClick={requestCameraPermissionAndStart}
                   className="text-[11px] h-8 px-3 border-border/80"
                 >
                   <RefreshCw className="w-3 h-3 mr-1" /> Try Live Again
@@ -460,22 +516,29 @@ export function CertificateScanner({
             </div>
           )}
 
-          {/* STATE 3: INACTIVE / PAUSED VIEW (Normal non-blocked) */}
+          {/* STATE 3: READY TO START (Initial Prompt with user gesture) */}
           {!isScanning && !isStarting && !isBlocked && (
-            <div className="absolute inset-0 bg-background/95 flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
-              <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-sm">
-                <Camera className="w-7 h-7" />
+            <div className="absolute inset-0 bg-card/98 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-4 z-10 animate-in fade-in">
+              <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-sm">
+                <Camera className="w-8 h-8" />
               </div>
-              <p className="text-xs text-muted-foreground max-w-xs">
-                Camera is currently stopped. Tap below to resume live scanning.
-              </p>
-              <Button size="sm" onClick={() => startScanner()} className="gap-2">
-                <Camera className="w-4 h-4" /> Start Camera Scanner
+              <div className="space-y-1">
+                <p className="text-base font-bold text-foreground">Scan Any QR Code</p>
+                <p className="text-xs text-muted-foreground max-w-[250px] mx-auto leading-relaxed">
+                  Tap below to allow camera access and scan immediately in real time.
+                </p>
+              </div>
+              <Button
+                size="default"
+                onClick={requestCameraPermissionAndStart}
+                className="gap-2 px-6 py-5 font-semibold shadow-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm rounded-xl"
+              >
+                <Camera className="w-4 h-4" /> Open Camera to Scan QR
               </Button>
             </div>
           )}
 
-          {/* STATE 4: ACTIVELY SCANNING (With targeting overlay) */}
+          {/* STATE 4: ACTIVELY SCANNING (With live targeting overlay) */}
           {isScanning && (
             <>
               {/* Corner targeting reticles */}
@@ -548,7 +611,7 @@ export function CertificateScanner({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => startScanner()}
+                onClick={requestCameraPermissionAndStart}
                 className="text-xs h-8 gap-1.5 border-border/80"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Try Live Again
@@ -645,7 +708,7 @@ export function CertificateScanner({
                 size="sm"
                 onClick={() => {
                   setScannedResult(null);
-                  startScanner();
+                  requestCameraPermissionAndStart();
                 }}
                 className="text-xs h-9 text-muted-foreground hover:text-foreground"
               >
