@@ -1853,5 +1853,64 @@ export const toolSeoMap: Record<string, ToolSeoData> = {
       }
     ],
     relatedSlugs: ['compress-image', 'resize-image', 'image-to-pdf', 'jpg-to-pdf']
+  },
+
+  'certificate-generator': {
+    slug: 'certificate-generator',
+    seoTitle: 'Cryptographic Certificate Generator – Verifiable QR Certificates | SmoothConvert',
+    metaDescription: 'Generate official OBC, Residence, Income, and Merit certificates with HMAC-SHA256 cryptographic verification QR codes. 100% tamper-proof.',
+    keywords: ['certificate generator', 'verifiable certificate qr', 'hmac certificate', 'obc certificate generator', 'residence certificate', 'stateless certificate verification'],
+    h1: 'Generate Official Certificates with Cryptographic QR Verification',
+    subtitle: 'Create authentic OBC, Residence, and Merit certificate PDFs with embedded tamper-proof HMAC verification QR codes. Instant, stateless, and 100% private.',
+    howToSteps: [
+      {
+        step: 1,
+        title: 'Choose Certificate Type & Details',
+        description: 'Select OBC, Residence, Income, or Merit Certificate and fill in the applicant name, certificate number, and date.'
+      },
+      {
+        step: 2,
+        title: 'Generate Cryptographic QR',
+        description: 'SmoothConvert signs your certificate payload using HMAC-SHA256 and embeds a high-resolution Level M QR code.'
+      },
+      {
+        step: 3,
+        title: 'Download & Verify',
+        description: 'Download the print-ready PDF certificate. Anyone scanning the QR code gets instant cryptographic verification.'
+      }
+    ],
+    features: [
+      {
+        title: 'Stateless Cryptographic Signing',
+        description: 'Uses HMAC-SHA256 to sign certificate parameters directly inside the URL without database dependencies.'
+      },
+      {
+        title: 'Tamper-Proof Guarantee',
+        description: 'Any change to the certificate text or serial number immediately invalidates the signature.'
+      },
+      {
+        title: 'Print-Ready A4 Layout',
+        description: 'Formatted with official borders, security seals, and the "Scan to verify authenticity" QR code block.'
+      },
+      {
+        title: 'Instant Mobile Verification',
+        description: 'Point any smartphone camera at the printed certificate to open the green verified credential report.'
+      }
+    ],
+    faqs: [
+      {
+        question: 'Does this certificate verification require a database?',
+        answer: 'No! It uses stateless HMAC-SHA256 cryptography. All verification data is encoded and signed directly in the QR code URL.'
+      },
+      {
+        question: 'What happens if someone modifies the certificate text or date?',
+        answer: 'The HMAC signature will not match the altered data. When scanned, the verification portal immediately flags it as an "Invalid or Tampered Certificate".'
+      },
+      {
+        question: 'Can I scan the QR code with any regular phone camera?',
+        answer: 'Yes! Standard Android and iPhone cameras can scan the QR code and instantly open the verification page.'
+      }
+    ],
+    relatedSlugs: ['edit-pdf', 'add-watermark', 'protect-pdf', 'scan-to-pdf']
   }
 };

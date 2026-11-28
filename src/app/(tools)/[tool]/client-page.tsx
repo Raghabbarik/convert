@@ -43,7 +43,10 @@ import {
   ExternalLink,
   Share2,
   Smartphone,
+  QrCode,
+  ShieldCheck,
 } from 'lucide-react';
+import { generateVerifiableCertificatePdf } from '@/lib/certificate-generator';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -212,6 +215,15 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [scannerMode, setScannerMode] = useState<'upload' | 'camera'>(
     tool.slug === 'scan-to-pdf' ? 'camera' : 'upload'
   );
+
+  // Certificate Generator states
+  const [certType, setCertType] = useState('OBC Certificate');
+  const [certApplicantName, setCertApplicantName] = useState('Rahul Sharma');
+  const [certNumber, setCertNumber] = useState('OBC/2026/04918');
+  const [certIssueDate, setCertIssueDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [certAuthority, setCertAuthority] = useState('Revenue Department, Competent Authority');
+  const [certPreviewQr, setCertPreviewQr] = useState<string | null>(null);
+  const [certVerifyUrl, setCertVerifyUrl] = useState<string | null>(null);
 
   // Execution states
   const [conversionState, setConversionState] = useState<ConversionState>('idle');
@@ -1284,6 +1296,81 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     }
   };
 
+  const handleGenerateCertificate = async () => {
+    try {
+      setConversionState('processing');
+      setStatusMessage('Signing certificate with HMAC-SHA256...');
+      setProgress(20);
+
+      const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://smoothconvert.vercel.app';
+      const response = await fetch('/api/certificate/sign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          certNo: certNumber,
+          name: certApplicantName,
+          type: certType,
+          issueDate: certIssueDate,
+          authority: certAuthority,
+          baseUrl,
+        }),
+      });
+
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Failed to cryptographically sign certificate.');
+      }
+
+      const signData = await response.json();
+      setProgress(60);
+      setStatusMessage('Embedding cryptographic QR code into certificate PDF...');
+
+      const pdfBytes = await generateVerifiableCertificatePdf(
+        {
+          certNo: certNumber,
+          name: certApplicantName,
+          type: certType,
+          issueDate: certIssueDate,
+          authority: certAuthority,
+        },
+        signData.qrCodeDataUrl
+      );
+
+      setProgress(90);
+      setStatusMessage('Finalizing certificate document...');
+
+      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const pdfUrl = URL.createObjectURL(blob);
+      setCertPreviewQr(signData.qrCodeDataUrl);
+      setCertVerifyUrl(signData.verifyUrl);
+
+      const cleanFilename = `${certType.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${certNumber.replace(/[^a-z0-9]+/g, '-')}.pdf`;
+      setResult({
+        url: pdfUrl,
+        name: cleanFilename,
+        newSize: pdfBytes.byteLength,
+        directDownloadUrl: pdfUrl,
+        directDownloadName: cleanFilename,
+      });
+
+      setProgress(100);
+      setConversionState('success');
+      toast({
+        title: 'Certificate Generated!',
+        description: 'Your verifiable certificate with HMAC QR code is ready.',
+      });
+    } catch (err: any) {
+      console.error('Certificate generation error:', err);
+      setConversionState('error');
+      setError(err.message || 'Failed to generate certificate.');
+      toast({
+        title: 'Generation Failed',
+        description: err.message || 'Could not generate certificate.',
+        variant: 'destructive',
+      });
+    }
+  };
+
   const reset = () => {
     setFiles([]);
     setUrl('');
@@ -1359,6 +1446,105 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
             <Button onClick={handleConvert} size="lg" className="w-full mt-4 font-semibold">
               Convert HTML to PDF
+            </Button>
+            {error && <p className="text-destructive text-sm mt-2">{error}</p>}
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // Certificate Generator view
+    if (tool.slug === 'certificate-generator') {
+      return (
+        <Card className="border-border/80 shadow-md">
+          <CardContent className="p-6 space-y-6">
+            <div className="flex items-center gap-3 pb-3 border-b border-border/60">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-base text-foreground">
+                  Stateless Certificate Generator
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Fill in the certificate details. A cryptographically signed QR code will be embedded automatically.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Certificate Type</Label>
+                <select
+                  value={certType}
+                  onChange={e => setCertType(e.target.value)}
+                  className="w-full h-10 px-3 text-sm rounded-lg border border-input bg-background"
+                >
+                  <option value="OBC Certificate">OBC Certificate (Other Backward Class)</option>
+                  <option value="Residence Certificate">Residence / Domicile Certificate</option>
+                  <option value="Income Certificate">Income Certificate</option>
+                  <option value="Caste Certificate">Caste Certificate</option>
+                  <option value="Merit Certificate">Certificate of Merit & Achievement</option>
+                  <option value="Character Certificate">Character & Conduct Certificate</option>
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Certificate Number / ID</Label>
+                <Input
+                  value={certNumber}
+                  onChange={e => setCertNumber(e.target.value)}
+                  placeholder="e.g. OBC/2026/04918"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Full Applicant Name</Label>
+                <Input
+                  value={certApplicantName}
+                  onChange={e => setCertApplicantName(e.target.value)}
+                  placeholder="e.g. Rahul Sharma"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">Date of Issuance</Label>
+                <Input
+                  type="date"
+                  value={certIssueDate}
+                  onChange={e => setCertIssueDate(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label className="text-xs font-semibold">Issuing Authority / Department</Label>
+                <Input
+                  value={certAuthority}
+                  onChange={e => setCertAuthority(e.target.value)}
+                  placeholder="e.g. Revenue Department, Competent Authority"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-3">
+              <Lock className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1 text-muted-foreground">
+                <p className="font-semibold text-foreground">
+                  100% Stateless HMAC Cryptographic Security
+                </p>
+                <p>
+                  No database is required. The payload is securely signed directly into the QR code URL with HMAC-SHA256. Anyone scanning the certificate with a phone camera is routed to <code>/verify</code> for instant authentication.
+                </p>
+              </div>
+            </div>
+
+            <Button
+              size="lg"
+              onClick={handleGenerateCertificate}
+              className="w-full gap-2 font-semibold shadow-md"
+            >
+              <QrCode className="w-5 h-5" />
+              Generate Verifiable PDF Certificate
             </Button>
             {error && <p className="text-destructive text-sm mt-2">{error}</p>}
           </CardContent>
@@ -2756,6 +2942,75 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <RotateCcw className="mr-2 w-4 h-4" />
               Upload Another Image
             </Button>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // If Certificate Generator tool
+    if (tool.slug === 'certificate-generator') {
+      return (
+        <Card className="border-border/80 shadow-lg">
+          <CardContent className="p-8 space-y-6 text-center">
+            <div className="w-16 h-16 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
+              <CheckCircle2 className="w-10 h-10" />
+            </div>
+
+            <div className="space-y-1">
+              <Badge className="bg-emerald-600 text-white hover:bg-emerald-600 text-xs px-3 py-1 mb-1">
+                HMAC-SHA256 Cryptographically Signed
+              </Badge>
+              <h2 className="text-2xl font-bold tracking-tight">Verifiable Certificate Generated!</h2>
+              <p className="text-sm text-muted-foreground">
+                Your print-ready PDF certificate with tamper-proof verification QR code is ready.
+              </p>
+            </div>
+
+            {certPreviewQr && (
+              <div className="p-5 rounded-2xl bg-muted/40 border border-border/80 max-w-sm mx-auto space-y-3 shadow-sm">
+                <img
+                  src={certPreviewQr}
+                  alt="Certificate Verification QR Code"
+                  className="w-36 h-36 mx-auto rounded-xl p-1.5 bg-white shadow-sm border border-border/60"
+                />
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-foreground">Scan to verify authenticity</p>
+                  <p className="text-[11px] font-mono text-muted-foreground">{certNumber}</p>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 max-w-md mx-auto pt-2">
+              <Button
+                size="lg"
+                onClick={() => triggerDownload(result!.url, result!.name)}
+                className="w-full sm:w-auto flex-1 gap-2 bg-primary hover:bg-primary/90 text-white font-semibold shadow-sm"
+              >
+                <Download className="w-4 h-4" />
+                Download PDF Certificate
+              </Button>
+
+              {certVerifyUrl && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  asChild
+                  className="w-full sm:w-auto flex-1 gap-2 border-border/80"
+                >
+                  <a href={certVerifyUrl} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink className="w-4 h-4" />
+                    Test Verification
+                  </a>
+                </Button>
+              )}
+            </div>
+
+            <div className="pt-2">
+              <Button variant="ghost" size="sm" onClick={reset} className="text-xs text-muted-foreground">
+                <RotateCcw className="mr-1.5 w-3.5 h-3.5" />
+                Create Another Certificate
+              </Button>
+            </div>
           </CardContent>
         </Card>
       );

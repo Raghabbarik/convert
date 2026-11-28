@@ -377,4 +377,13 @@ export const tools: Tool[] = [
     accept: 'application/pdf',
     category: 'Convert from PDF',
   },
+  {
+    slug: 'certificate-generator',
+    name: 'Certificate Generator',
+    description: 'Generate official OBC, Residence, Income, and Merit certificates with HMAC cryptographic QR verification.',
+    iconName: 'ShieldCheck',
+    icon: ShieldCheck,
+    color: '#0284c7',
+    category: 'Edit PDF',
+  },
 ];

@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Layers, Camera, Shrink, Sparkles } from 'lucide-react';
+import { Home, Layers, Camera, Shrink, Sparkles, QrCode } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function MobileNav() {
@@ -30,10 +30,10 @@ export function MobileNav() {
       highlight: true,
     },
     {
-      label: 'Merge',
-      href: '/merge-pdf',
-      icon: Layers,
-      isActive: pathname === '/merge-pdf' || pathname === '/split-pdf',
+      label: 'Verify',
+      href: '/verify',
+      icon: QrCode,
+      isActive: pathname.startsWith('/verify'),
     },
     {
       label: 'All Tools',

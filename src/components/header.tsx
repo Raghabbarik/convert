@@ -84,6 +84,13 @@ export function Header({ onSearchChange }: HeaderProps) {
             >
               Edit PDF
             </Link>
+            <Link
+              href="/verify"
+              className="px-3 py-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 font-semibold hover:bg-emerald-500/10 transition-colors flex items-center gap-1.5"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Verify Certificate
+            </Link>
 
             {/* Convert PDF Menu */}
             <DropdownMenu>
