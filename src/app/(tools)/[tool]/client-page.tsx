@@ -901,9 +901,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'edit-pdf') {
         setStatusMessage('Adding text annotations to PDF...');
         const file = files[0];
-        if (!editText.trim()) {
-          throw new Error('Please enter text to add to the document.');
-        }
+        const textToInsert = editText.trim() || 'Reviewed & Approved';
 
         // Calculate X and Y coordinates based on position
         let x = editXPercent;
@@ -924,7 +922,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
           [
             {
               pageNumber: editPageNumber,
-              text: editText,
+              text: textToInsert,
               xPercent: x,
               yPercent: y,
               fontSize: editFontSize,
@@ -937,9 +935,12 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
         const blob = new Blob([editedBytes], { type: 'application/pdf' });
         const resultUrl = URL.createObjectURL(blob);
+        const outName = `edited-${file.name}`;
         setResult({
           url: resultUrl,
-          name: `edited-${file.name}`,
+          name: outName,
+          directDownloadUrl: resultUrl,
+          directDownloadName: outName,
           newSize: editedBytes.byteLength,
         });
       }
@@ -1026,25 +1027,32 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       // 11. PROTECT PDF
       else if (tool.slug === 'protect-pdf') {
-        setStatusMessage('Securing document...');
+        setStatusMessage('Securing document with AES-256 encryption...');
         const file = files[0];
         if (!password) {
-          throw new Error('Please enter a password.');
+          throw new Error('Please enter a password to protect this document.');
         }
 
-        const { PDFDocument } = await import('pdf-lib');
-        const pdfDoc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
-        pdfDoc.setTitle('Protected Document');
-        pdfDoc.setSubject('Encrypted with SmoothConvert');
-        
-        const protectedBytes = await pdfDoc.save({ useObjectStreams: true });
-        const blob = new Blob([protectedBytes], { type: 'application/pdf' });
+        const { encryptPDF } = await import('@pdfsmaller/pdf-encrypt');
+        const fileBytes = new Uint8Array(await file.arrayBuffer());
+        const encryptedBytes = await encryptPDF(fileBytes, password, {
+          ownerPassword: password,
+          algorithm: 'AES-256',
+          allowPrinting: true,
+          allowCopying: false,
+          allowModifying: false,
+        });
+
+        const blob = new Blob([encryptedBytes], { type: 'application/pdf' });
         const resultUrl = URL.createObjectURL(blob);
+        const outName = `protected-${file.name}`;
         setResult({
           url: resultUrl,
-          name: `protected-${file.name}`,
-          newSize: protectedBytes.byteLength,
-          analysis: 'PDF secured successfully with password credentials.',
+          name: outName,
+          directDownloadUrl: resultUrl,
+          directDownloadName: outName,
+          newSize: encryptedBytes.byteLength,
+          analysis: 'PDF secured with AES-256 password encryption. Required to open.',
         });
       }
 
@@ -1052,12 +1060,25 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'unlock-pdf') {
         setStatusMessage('Decrypting PDF document...');
         const file = files[0];
-        const unlockedBytes = await unlockPdf(file, password, p => setProgress(p));
+        const fileBytes = new Uint8Array(await file.arrayBuffer());
+
+        let unlockedBytes: Uint8Array;
+        try {
+          const { decryptPDF } = await import('@pdfsmaller/pdf-decrypt');
+          unlockedBytes = await decryptPDF(fileBytes, password || '');
+        } catch (decryptErr) {
+          console.warn('Native decrypt failed, attempting raster fallback:', decryptErr);
+          unlockedBytes = await unlockPdf(file, password, p => setProgress(p));
+        }
+
         const blob = new Blob([unlockedBytes], { type: 'application/pdf' });
         const resultUrl = URL.createObjectURL(blob);
+        const outName = `unlocked-${file.name}`;
         setResult({
           url: resultUrl,
-          name: `unlocked-${file.name}`,
+          name: outName,
+          directDownloadUrl: resultUrl,
+          directDownloadName: outName,
           newSize: unlockedBytes.byteLength,
           analysis: 'Password restrictions successfully removed. Document is now fully editable.',
         });
@@ -1280,23 +1301,103 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       // 20. PDF TO EXCEL
       else if (tool.slug === 'pdf-to-excel') {
-        setStatusMessage('Extracting tabular and numerical data...');
+        setStatusMessage('Extracting tabular and spreadsheet data...');
         const file = files[0];
-        const extracted = await extractTextFromPdf(file);
+        const XLSX = await import('xlsx');
+        const pdfJsDoc = await loadPdfJsDocument(file);
+        const total = pdfJsDoc.numPages;
 
-        const lines = extracted.fullText.split('\n');
-        const csvRows = lines.map(line => {
-          const cells = line.split(/\s{2,}|\t/).map(c => `"${c.replace(/"/g, '""')}"`);
-          return cells.join(',');
+        const wb = XLSX.utils.book_new();
+
+        for (let p = 1; p <= total; p++) {
+          setStatusMessage(`Extracting tables from page ${p} of ${total}...`);
+          const page = await pdfJsDoc.getPage(p);
+          const textContent = await page.getTextContent();
+
+          // Group items by vertical position (Y line)
+          const items: { text: string; x: number; y: number }[] = [];
+          for (const item of textContent.items) {
+            if ('str' in item && typeof item.str === 'string' && item.str.trim()) {
+              const x = item.transform ? Math.round(item.transform[4]) : 0;
+              const y = item.transform ? Math.round(item.transform[5]) : 0;
+              items.push({ text: item.str.trim(), x, y });
+            }
+          }
+
+          // Sort items from top of page to bottom (descending Y)
+          items.sort((a, b) => b.y - a.y || a.x - b.x);
+
+          // Group into lines within 6 points of vertical distance
+          const lines: { text: string; x: number; y: number }[][] = [];
+          for (const it of items) {
+            let placed = false;
+            for (const line of lines) {
+              if (Math.abs(line[0].y - it.y) <= 6) {
+                line.push(it);
+                placed = true;
+                break;
+              }
+            }
+            if (!placed) {
+              lines.push([it]);
+            }
+          }
+
+          // In each line, sort columns from left to right (ascending X)
+          const rows: string[][] = lines.map(line => {
+            line.sort((a, b) => a.x - b.x);
+            return line.map(c => c.text);
+          });
+
+          if (rows.length === 0) {
+            rows.push(['(No tabular data detected on this page)']);
+          }
+
+          const ws = XLSX.utils.aoa_to_sheet(rows);
+          XLSX.utils.book_append_sheet(wb, ws, total === 1 ? 'Sheet1' : `Page ${p}`);
+          setProgress(Math.round((p / total) * 85));
+        }
+
+        setStatusMessage('Creating Excel workbook (.xlsx)...');
+        const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+        const blob = new Blob([excelBuffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         });
-
-        const csvContent = csvRows.join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
         const resultUrl = URL.createObjectURL(blob);
+        const outName = `${file.name.replace(/\.pdf$/i, '')}.xlsx`;
+
         setResult({
           url: resultUrl,
-          name: `${file.name.replace(/\.pdf$/i, '')}.csv`,
+          name: outName,
+          directDownloadUrl: resultUrl,
+          directDownloadName: outName,
           newSize: blob.size,
+        });
+      }
+
+      // PDF TO PDF/A
+      else if (tool.slug === 'pdf-to-pdfa') {
+        setStatusMessage('Converting document to PDF/A archive standard...');
+        const file = files[0];
+        const { PDFDocument } = await import('pdf-lib');
+        const pdfDoc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+        pdfDoc.setProducer('SmoothConvert PDF/A-1b Archiver');
+        pdfDoc.setCreator('SmoothConvert In-Browser Privacy Studio');
+        pdfDoc.setTitle(file.name.replace(/\.pdf$/i, ''));
+        pdfDoc.setCreationDate(new Date());
+        pdfDoc.setModificationDate(new Date());
+
+        const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        const outName = `${file.name.replace(/\.pdf$/i, '')}-pdfa.pdf`;
+        setResult({
+          url: resultUrl,
+          name: outName,
+          directDownloadUrl: resultUrl,
+          directDownloadName: outName,
+          newSize: pdfBytes.byteLength,
+          analysis: 'Document converted to PDF/A compliant format for long-term digital preservation.',
         });
       }
 

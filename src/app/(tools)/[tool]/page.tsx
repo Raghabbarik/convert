@@ -218,9 +218,9 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
       )}
 
       <Header />
-      <main className="container mx-auto py-8 md:py-12 px-4 md:px-6 max-w-5xl">
-        {/* Breadcrumb Navigation */}
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-muted-foreground mb-6">
+      <main className="container mx-auto pt-4 pb-28 md:py-12 px-4 md:px-6 max-w-5xl">
+        {/* Breadcrumb Navigation - Hidden on mobile phone format for clean UI */}
+        <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground mb-6">
           <Link href="/" className="hover:text-foreground transition-colors">
             Home
           </Link>

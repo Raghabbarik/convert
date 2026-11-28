@@ -18,6 +18,23 @@ export interface ExtractedTextResult {
 
 let pdfjsLibInstance: any = null;
 
+/**
+ * Sanitize text strings for pdf-lib StandardFonts (Helvetica, Times, Courier)
+ * Standard fonts use WinAnsiEncoding and crash on unencoded Unicode glyphs (e.g. •, —, curly quotes, emojis).
+ */
+export function sanitizeTextForPdf(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[–—]/g, '-')
+    .replace(/•/g, '*')
+    .replace(/…/g, '...')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/[^\x20-\x7E\xA0-\xFF\n\t]/g, ' ');
+}
+
 export async function getPdfJs() {
   if (typeof window === 'undefined') {
     throw new Error('PDF.js can only be loaded in browser environment');
@@ -467,7 +484,7 @@ export async function addWatermarkToPdf(
       }
     }
   } else {
-    const watermarkText = config.text || 'CONFIDENTIAL';
+    const watermarkText = sanitizeTextForPdf(config.text || 'CONFIDENTIAL');
     const font = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const fontSize = config.fontSize || 48;
     const color = config.color
@@ -805,29 +822,45 @@ export async function addTextToPdf(
     const x = (ann.xPercent / 100) * width;
     const y = (ann.yPercent / 100) * height;
 
-    const textWidth = font.widthOfTextAtSize(ann.text, fontSize);
-    const textHeight = font.heightAtSize(fontSize);
+    // Sanitize text for standard font to prevent WinAnsi encoding crashes
+    const safeText = (ann.text || '')
+      .replace(/[“”]/g, '"')
+      .replace(/[‘’]/g, "'")
+      .replace(/[–—]/g, '-')
+      .replace(/•/g, '*')
+      .replace(/…/g, '...')
+      .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, ' ');
 
-    if (ann.hasBackground) {
-      const pad = 4;
-      page.drawRectangle({
-        x: x - pad,
-        y: y - pad,
-        width: textWidth + pad * 2,
-        height: textHeight + pad * 2,
-        color: rgb(1, 1, 1),
-        borderWidth: 1,
-        borderColor: rgb(0.8, 0.8, 0.8),
+    const lines = safeText.split('\n');
+    const lineHeight = fontSize * 1.25;
+
+    for (let li = 0; li < lines.length; li++) {
+      const line = lines[li];
+      if (!line) continue;
+      const curY = y - li * lineHeight;
+      const textWidth = font.widthOfTextAtSize(line, fontSize);
+
+      if (ann.hasBackground) {
+        const pad = 4;
+        page.drawRectangle({
+          x: x - pad,
+          y: curY - pad,
+          width: textWidth + pad * 2,
+          height: fontSize + pad * 2,
+          color: rgb(1, 1, 1),
+          borderWidth: 1,
+          borderColor: rgb(0.8, 0.8, 0.8),
+        });
+      }
+
+      page.drawText(line, {
+        x,
+        y: curY,
+        size: fontSize,
+        font,
+        color: textColor,
       });
     }
-
-    page.drawText(ann.text, {
-      x,
-      y,
-      size: fontSize,
-      font,
-      color: textColor,
-    });
   }
 
   if (onProgress) onProgress(90);
@@ -929,8 +962,9 @@ export async function convertExcelToPdf(
         const cellY = currentY - 12;
 
         if (val) {
+          const safeVal = sanitizeTextForPdf(val);
           const maxChars = Math.floor(colWidth / 5.5);
-          const displayVal = val.length > maxChars ? val.substring(0, maxChars - 2) + '..' : val;
+          const displayVal = safeVal.length > maxChars ? safeVal.substring(0, maxChars - 2) + '..' : safeVal;
 
           currentPage.drawText(displayVal, {
             x: cellX,
@@ -1002,7 +1036,7 @@ export async function convertWordToPdf(
   let currentPage = pdfDoc.addPage([pageWidth, pageHeight]);
   let currentY = pageHeight - margin;
 
-  currentPage.drawText(file.name.replace(/\.[^/.]+$/, ''), {
+  currentPage.drawText(sanitizeTextForPdf(file.name.replace(/\.[^/.]+$/, '')), {
     x: margin,
     y: currentY - 20,
     size: 18,
@@ -1012,7 +1046,7 @@ export async function convertWordToPdf(
   currentY -= 50;
 
   for (let i = 0; i < paragraphs.length; i++) {
-    const para = paragraphs[i];
+    const para = sanitizeTextForPdf(paragraphs[i]);
     const words = para.split(' ');
     let currentLine = '';
 
@@ -1131,7 +1165,8 @@ export async function convertPowerpointToPdf(
       color: rgb(0.9, 0.3, 0.15),
     });
 
-    const title = lines[0] || `Slide ${s + 1}`;
+    const rawTitle = lines[0] || `Slide ${s + 1}`;
+    const title = sanitizeTextForPdf(rawTitle);
     page.drawText(title.substring(0, 60), {
       x: margin,
       y: slideHeight - 55,
@@ -1142,9 +1177,9 @@ export async function convertPowerpointToPdf(
 
     let textY = slideHeight - 110;
     for (let l = 1; l < Math.min(lines.length, 12); l++) {
-      const line = lines[l];
+      const line = sanitizeTextForPdf(lines[l] || '');
       if (line) {
-        page.drawText(`•  ${line.substring(0, 95)}`, {
+        page.drawText(`-  ${line.substring(0, 95)}`, {
           x: margin + 10,
           y: textY,
           size: 12,
