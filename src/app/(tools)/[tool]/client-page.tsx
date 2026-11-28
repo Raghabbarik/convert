@@ -289,15 +289,70 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [qrTab, setQrTab] = useState<'url' | 'text' | 'image'>('url');
   const [qrUrl, setQrUrl] = useState('');
   const [qrText, setQrText] = useState('');
+  const [qrUploadedUrl, setQrUploadedUrl] = useState('');
+  const [qrUploadedFile, setQrUploadedFile] = useState<File | null>(null);
+  const [qrUploadedFileDataUrl, setQrUploadedFileDataUrl] = useState<string | null>(null);
+  const [qrIsUploadingFile, setQrIsUploadingFile] = useState(false);
   const [qrColor, setQrColor] = useState('#6246EA');
   const [qrBgColor, setQrBgColor] = useState('#FFFFFF');
   const [qrResolution, setQrResolution] = useState(1024);
   const [qrErrorCorrection, setQrErrorCorrection] = useState<'L' | 'M' | 'Q' | 'H'>('M');
+  const [qrEnableCenterLogo, setQrEnableCenterLogo] = useState(false);
   const [qrLogoDataUrl, setQrLogoDataUrl] = useState<string | null>(null);
-  const [qrUploadedFile, setQrUploadedFile] = useState<File | null>(null);
   const [qrLivePreview, setQrLivePreview] = useState<string | null>(null);
   const [qrIsPreviewLoading, setQrIsPreviewLoading] = useState(false);
+  const qrFileInputRef = useRef<HTMLInputElement>(null);
   const qrLogoInputRef = useRef<HTMLInputElement>(null);
+
+  const handleQrFileUpload = async (file: File) => {
+    try {
+      setQrIsUploadingFile(true);
+      setQrUploadedFile(file);
+
+      // Read file as base64 dataUrl
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = ev => resolve(ev.target?.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      setQrUploadedFileDataUrl(dataUrl);
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://smoothconvert.vercel.app';
+      const res = await fetch('/api/qr-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          dataUrl,
+          baseUrl: origin,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || 'Failed to upload file');
+      }
+
+      setQrUploadedUrl(data.url);
+      toast({
+        title: 'QR Code Ready!',
+        description: 'Image link created. Anyone scanning this QR code will instantly view and download your file.',
+      });
+    } catch (err: any) {
+      console.error('QR file upload error:', err);
+      toast({
+        title: 'Upload Failed',
+        description: err.message || 'Could not process file for QR code.',
+        variant: 'destructive',
+      });
+    } finally {
+      setQrIsUploadingFile(false);
+    }
+  };
 
   // Execution states
   const [conversionState, setConversionState] = useState<ConversionState>('idle');
@@ -446,22 +501,26 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       let content = '';
       if (qrTab === 'url') {
         content = qrUrl.trim();
+        if (content && !content.startsWith('http://') && !content.startsWith('https://') && content.includes('.')) {
+          content = 'https://' + content;
+        }
       } else if (qrTab === 'text') {
         content = qrText.trim();
       } else if (qrTab === 'image') {
-        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : '');
+        content = qrUploadedUrl;
       }
 
       // Clean sample preview if nothing entered yet
-      const previewText = content || 'https://example.com';
+      const previewText = content || (qrTab === 'image' && qrUploadedFile ? 'https://smoothconvert.vercel.app' : 'https://smoothconvert.vercel.app');
 
       try {
         setQrIsPreviewLoading(true);
         const QRCode = (await import('qrcode')).default;
+        const activeLogo = qrEnableCenterLogo ? qrLogoDataUrl : null;
         const previewUrl = await QRCode.toDataURL(previewText, {
           width: 440,
           margin: 2,
-          errorCorrectionLevel: qrLogoDataUrl ? 'H' : qrErrorCorrection,
+          errorCorrectionLevel: activeLogo ? 'H' : qrErrorCorrection,
           color: {
             dark: qrColor,
             light: qrBgColor === 'transparent' ? '#00000000' : qrBgColor,
@@ -469,10 +528,10 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         });
 
         if (isMounted) {
-          if (!qrLogoDataUrl) {
+          if (!activeLogo) {
             setQrLivePreview(previewUrl);
           } else {
-            // Draw logo onto preview canvas
+            // Draw logo onto preview canvas only if user explicitly enabled custom center logo
             const qrImg = new Image();
             qrImg.onload = () => {
               const canvas = document.createElement('canvas');
@@ -487,7 +546,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
               const logoImg = new Image();
               logoImg.onload = () => {
-                const logoSize = Math.round(440 * 0.22);
+                const logoSize = Math.round(440 * 0.16);
                 const centerPos = (440 - logoSize) / 2;
                 const radius = Math.round(logoSize * 0.18);
                 const badgePadding = Math.round(logoSize * 0.08);
@@ -521,7 +580,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               logoImg.onerror = () => {
                 if (isMounted) setQrLivePreview(previewUrl);
               };
-              logoImg.src = qrLogoDataUrl;
+              logoImg.src = activeLogo;
             };
             qrImg.onerror = () => {
               if (isMounted) setQrLivePreview(previewUrl);
@@ -541,7 +600,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [tool.slug, qrTab, qrUrl, qrText, qrUploadedFile, qrColor, qrBgColor, qrErrorCorrection, qrLogoDataUrl]);
+  }, [tool.slug, qrTab, qrUrl, qrText, qrUploadedUrl, qrUploadedFile, qrColor, qrBgColor, qrErrorCorrection, qrEnableCenterLogo, qrLogoDataUrl]);
 
   const onFileChange = (newFiles: File[]) => {
     if (isMultiFile) {
@@ -1669,17 +1728,25 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       let content = '';
       if (qrTab === 'url') {
         content = qrUrl.trim();
+        if (content && !content.startsWith('http://') && !content.startsWith('https://') && content.includes('.')) {
+          content = 'https://' + content;
+        }
       } else if (qrTab === 'text') {
         content = qrText.trim();
       } else if (qrTab === 'image') {
-        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : '');
+        content = qrUploadedUrl;
       }
 
-      if (!content && !qrLogoDataUrl) {
-        setError('Please enter a website link or text message.');
+      if (!content) {
+        const errorMsg = qrTab === 'image'
+          ? 'Please upload an image or document first to generate your QR code.'
+          : qrTab === 'url'
+          ? 'Please enter a website link or URL to generate your QR code.'
+          : 'Please enter text to generate your QR code.';
+        setError(errorMsg);
         toast({
           title: 'Input Required',
-          description: 'Please enter a URL or message to generate a QR code.',
+          description: errorMsg,
           variant: 'destructive',
         });
         return;
@@ -1690,17 +1757,18 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       setProgress(20);
       setError(null);
 
-      const textToEncode = content || 'https://example.com';
+      const textToEncode = content;
 
       setProgress(50);
       setStatusMessage('Rendering crisp vector QR code in memory...');
 
       const QRCode = (await import('qrcode')).default;
       const effectiveSize = qrResolution || 1024;
+      const activeLogo = qrEnableCenterLogo ? qrLogoDataUrl : null;
       const baseDataUrl = await QRCode.toDataURL(textToEncode, {
         width: effectiveSize,
         margin: 2,
-        errorCorrectionLevel: qrLogoDataUrl ? 'H' : qrErrorCorrection,
+        errorCorrectionLevel: activeLogo ? 'H' : qrErrorCorrection,
         color: {
           dark: qrColor,
           light: qrBgColor === 'transparent' ? '#00000000' : qrBgColor,
@@ -1709,7 +1777,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       let finalDataUrl = baseDataUrl;
 
-      if (qrLogoDataUrl) {
+      if (activeLogo) {
         finalDataUrl = await new Promise<string>((resolve) => {
           const qrImg = new Image();
           qrImg.onload = () => {
@@ -1723,7 +1791,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
             const logoImg = new Image();
             logoImg.onload = () => {
-              const logoSize = Math.round(effectiveSize * 0.22);
+              const logoSize = Math.round(effectiveSize * 0.16);
               const centerPos = (effectiveSize - logoSize) / 2;
               const radius = Math.round(logoSize * 0.18);
               const badgePadding = Math.round(logoSize * 0.08);
@@ -1732,8 +1800,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
               ctx.save();
               ctx.fillStyle = qrBgColor === 'transparent' ? '#FFFFFF' : qrBgColor;
-              ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
-              ctx.shadowBlur = Math.round(effectiveSize * 0.015);
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.15)';
+              ctx.shadowBlur = Math.round(effectiveSize * 0.012);
               ctx.beginPath();
               if (typeof ctx.roundRect === 'function') {
                 ctx.roundRect(badgePos, badgePos, badgeSize, badgeSize, radius + 2);
@@ -1757,7 +1825,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               resolve(canvas.toDataURL('image/png'));
             };
             logoImg.onerror = () => resolve(baseDataUrl);
-            logoImg.src = qrLogoDataUrl;
+            logoImg.src = activeLogo;
           };
           qrImg.onerror = () => resolve(baseDataUrl);
           qrImg.src = baseDataUrl;
@@ -1815,8 +1883,12 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     setImagePreviewUrl(null);
     setShowSuccessModal(true);
     setQrText('');
+    setQrUrl('');
+    setQrUploadedUrl('');
     setQrUploadedFile(null);
+    setQrUploadedFileDataUrl(null);
     setQrLogoDataUrl(null);
+    setQrEnableCenterLogo(false);
     setEditAnnotations([
       {
         id: 'ann-1',
@@ -2035,7 +2107,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     </TabsTrigger>
                     <TabsTrigger value="image" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <ImageIcon className="w-3.5 h-3.5" />
-                      Add Logo
+                      Image / File
                     </TabsTrigger>
                   </TabsList>
 
@@ -2095,64 +2167,121 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     />
                   </TabsContent>
 
-                  {/* Image & Logo Tab Content */}
+                  {/* Image / Document File Tab Content */}
                   <TabsContent value="image" className="space-y-3 pt-3">
-                    <Label className="text-xs font-semibold text-foreground">
-                      Center Logo or Emblem (Optional)
-                    </Label>
+                    <div>
+                      <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                        <ImageIcon className="w-4 h-4 text-primary" />
+                        Upload Image or Document to Convert
+                      </Label>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Upload any image (JPG, PNG, WebP) or document. A clean, scannable QR code will be generated. Anyone scanning it with Google Lens, iPhone Camera, or Android Camera will instantly view and download your file.
+                      </p>
+                    </div>
+
                     <input
-                      ref={qrLogoInputRef}
+                      ref={qrFileInputRef}
                       type="file"
-                      accept="image/*"
+                      accept="image/*,application/pdf"
                       className="hidden"
                       onChange={e => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        setQrUploadedFile(file);
-                        const reader = new FileReader();
-                        reader.onload = ev => {
-                          setQrLogoDataUrl(ev.target?.result as string);
-                        };
-                        reader.readAsDataURL(file);
+                        handleQrFileUpload(file);
                       }}
                     />
 
-                    {qrLogoDataUrl ? (
-                      <div className="flex items-center justify-between p-3.5 rounded-xl border bg-muted/30">
-                        <div className="flex items-center gap-3">
-                          <img src={qrLogoDataUrl} alt="Logo" className="w-12 h-12 rounded-lg object-contain bg-white border p-1 shadow-sm" />
-                          <div>
-                            <p className="text-xs font-semibold truncate max-w-[200px]">{qrUploadedFile?.name || 'Custom Logo'}</p>
-                            <p className="text-[11px] text-muted-foreground">Embedded in center of QR code</p>
+                    {qrIsUploadingFile ? (
+                      <div className="p-8 rounded-2xl border-2 border-primary/40 bg-primary/5 text-center space-y-2">
+                        <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto" />
+                        <p className="text-xs font-semibold text-foreground">Uploading & Generating Scannable Link...</p>
+                        <p className="text-[11px] text-muted-foreground">Preparing fast, direct preview for Google Lens & mobile cameras</p>
+                      </div>
+                    ) : qrUploadedUrl && qrUploadedFile ? (
+                      <div className="p-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/5 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            {qrUploadedFileDataUrl && qrUploadedFile.type.startsWith('image/') ? (
+                              <img
+                                src={qrUploadedFileDataUrl}
+                                alt="Uploaded preview"
+                                className="w-14 h-14 rounded-xl object-contain bg-white border p-1 shadow-sm shrink-0"
+                              />
+                            ) : (
+                              <div className="w-14 h-14 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <FileText className="w-7 h-7" />
+                              </div>
+                            )}
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-1.5">
+                                <Badge className="bg-emerald-600 text-white text-[10px] px-1.5 py-0">
+                                  ✓ File Ready
+                                </Badge>
+                                <span className="text-[11px] text-muted-foreground">
+                                  {formatBytes(qrUploadedFile.size)}
+                                </span>
+                              </div>
+                              <p className="text-xs font-bold text-foreground truncate max-w-[220px]">
+                                {qrUploadedFile.name}
+                              </p>
+                              <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-mono truncate max-w-[220px]">
+                                {qrUploadedUrl}
+                              </p>
+                            </div>
                           </div>
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setQrUploadedUrl('');
+                              setQrUploadedFile(null);
+                              setQrUploadedFileDataUrl(null);
+                              if (qrFileInputRef.current) qrFileInputRef.current.value = '';
+                            }}
+                            className="text-destructive hover:bg-destructive/10 h-8 px-2 text-xs rounded-xl"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-1" />
+                            Remove
+                          </Button>
                         </div>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setQrLogoDataUrl(null);
-                            setQrUploadedFile(null);
-                            if (qrLogoInputRef.current) qrLogoInputRef.current.value = '';
-                          }}
-                          className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-2.5 text-xs rounded-lg"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 mr-1" />
-                          Remove
-                        </Button>
+
+                        <div className="pt-2 border-t border-emerald-500/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="text-[11px] text-muted-foreground">
+                            ✓ Scannable with Google Lens, iPhone & Android Camera
+                          </span>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            asChild
+                            className="h-7 text-[11px] gap-1 rounded-lg border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
+                          >
+                            <a href={qrUploadedUrl} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="w-3 h-3" />
+                              Test Open Link
+                            </a>
+                          </Button>
+                        </div>
                       </div>
                     ) : (
                       <div
-                        onClick={() => qrLogoInputRef.current?.click()}
-                        className="border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 cursor-pointer rounded-xl p-6 text-center space-y-2 transition-all"
+                        onClick={() => qrFileInputRef.current?.click()}
+                        className="border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 cursor-pointer rounded-2xl p-8 text-center space-y-2.5 transition-all"
                       >
-                        <div className="w-10 h-10 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
-                          <UploadCloud className="w-5 h-5" />
+                        <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary mx-auto flex items-center justify-center shadow-xs">
+                          <UploadCloud className="w-6 h-6" />
                         </div>
                         <div>
-                          <p className="text-xs font-semibold">Click to upload brand logo or icon</p>
-                          <p className="text-[11px] text-muted-foreground">PNG, JPG, SVG, WebP supported</p>
+                          <p className="text-xs font-bold text-foreground">Click to upload image or document</p>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                            JPG, PNG, WebP, GIF, or PDF (up to 10MB)
+                          </p>
                         </div>
+                        <span className="inline-block px-3 py-1 bg-muted/60 text-muted-foreground rounded-full text-[10px] font-medium">
+                          Generates instant scannable link for mobile cameras
+                        </span>
                       </div>
                     )}
                   </TabsContent>
@@ -2257,6 +2386,77 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                       <option value={2048}>Ultra 4K Print (2048 × 2048 px) - Crystal Clear</option>
                     </select>
                   </div>
+
+                  {/* Optional Brand Center Logo */}
+                  <div className="pt-2 border-t border-border/60 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <Label htmlFor="qr-logo-switch" className="text-xs font-semibold cursor-pointer">
+                          Add Center Brand Logo (Optional)
+                        </Label>
+                        <p className="text-[11px] text-muted-foreground">
+                          Only enable if you want to place a small icon or company logo badge in the center.
+                        </p>
+                      </div>
+                      <Switch
+                        id="qr-logo-switch"
+                        checked={qrEnableCenterLogo}
+                        onCheckedChange={setQrEnableCenterLogo}
+                      />
+                    </div>
+
+                    {qrEnableCenterLogo && (
+                      <div className="pt-1 space-y-2">
+                        <input
+                          ref={qrLogoInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={e => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = ev => {
+                              setQrLogoDataUrl(ev.target?.result as string);
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+
+                        {qrLogoDataUrl ? (
+                          <div className="flex items-center justify-between p-3 rounded-xl border bg-muted/30">
+                            <div className="flex items-center gap-3">
+                              <img src={qrLogoDataUrl} alt="Logo" className="w-9 h-9 rounded-lg object-contain bg-white border p-0.5 shadow-sm" />
+                              <span className="text-xs font-semibold">Custom Center Logo Active</span>
+                            </div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setQrLogoDataUrl(null);
+                                if (qrLogoInputRef.current) qrLogoInputRef.current.value = '';
+                              }}
+                              className="text-destructive text-xs h-7 px-2"
+                            >
+                              Remove Logo
+                            </Button>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => qrLogoInputRef.current?.click()}
+                            className="text-xs gap-1.5 h-8 rounded-xl"
+                          >
+                            <UploadCloud className="w-3.5 h-3.5" />
+                            Choose Brand Logo (PNG, SVG, JPG)
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Primary Action Button */}
@@ -2280,7 +2480,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <div className="flex items-center justify-between pb-3 border-b border-border/60">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Live Preview
+                    Live Scannable Preview
                   </span>
                   <Badge variant="outline" className="text-[10px] font-mono">
                     {qrResolution} × {qrResolution}px
@@ -2315,11 +2515,15 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </div>
 
                 <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground font-medium">
-                    {qrUrl || qrText || qrUploadedFile
-                      ? '✓ Scannable with any Android or iPhone camera'
-                      : 'Enter a link or text above to customize'}
-                  </p>
+                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-left space-y-1">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>100% Mobile Scannable</span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      Scans instantly with Google Lens, iPhone Camera, Samsung Camera & Android browser scanner.
+                    </p>
+                  </div>
 
                   <Button
                     size="lg"
