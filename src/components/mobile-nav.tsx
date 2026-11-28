@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Layers, Camera, Shrink, Sparkles, QrCode } from 'lucide-react';
+import { Home, Layers, Camera, Shrink, Sparkles, QrCode, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function MobileNav() {
@@ -17,10 +17,10 @@ export function MobileNav() {
       isActive: pathname === '/',
     },
     {
-      label: 'Compress',
-      href: '/compress-pdf',
-      icon: Shrink,
-      isActive: pathname === '/compress-pdf' || pathname === '/compress-image',
+      label: 'QR Code',
+      href: '/qr-generator',
+      icon: QrCode,
+      isActive: pathname === '/qr-generator' || pathname === '/qr-converter',
     },
     {
       label: 'Scan',
@@ -32,7 +32,7 @@ export function MobileNav() {
     {
       label: 'Verify',
       href: '/verify',
-      icon: QrCode,
+      icon: ShieldCheck,
       isActive: pathname.startsWith('/verify'),
     },
     {

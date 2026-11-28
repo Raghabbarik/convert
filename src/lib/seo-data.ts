@@ -1912,5 +1912,115 @@ export const toolSeoMap: Record<string, ToolSeoData> = {
       }
     ],
     relatedSlugs: ['edit-pdf', 'add-watermark', 'protect-pdf', 'scan-to-pdf']
+  },
+
+  'qr-generator': {
+    slug: 'qr-generator',
+    seoTitle: 'Free QR Code Generator & Converter – Create Downloadable QR Codes | SmoothConvert',
+    metaDescription: 'Generate custom, high-resolution QR codes from links, images, text, and files. Download as PNG, SVG, or PDF instantly with custom colors.',
+    keywords: ['qr code generator', 'qr converter', 'create qr code free', 'link to qr code', 'image to qr code', 'download qr png'],
+    h1: 'Free Online QR Code Converter & Generator',
+    subtitle: 'Generate high-resolution, customizable QR codes from websites, links, images, text, and files. Download instantly in PNG, SVG, or PDF format with zero limits.',
+    howToSteps: [
+      {
+        step: 1,
+        title: 'Enter Content or Upload Image',
+        description: 'Type a website URL, write a message, or upload an image to generate your QR code.'
+      },
+      {
+        step: 2,
+        title: 'Customize Design & Colors',
+        description: 'Choose custom brand colors, error correction levels, or embed your company logo in the center.'
+      },
+      {
+        step: 3,
+        title: 'Download in High Resolution',
+        description: 'Download your QR code immediately as PNG, vector SVG, or PDF directly to your device.'
+      }
+    ],
+    features: [
+      {
+        title: 'Universal Content Support',
+        description: 'Easily encode web links, plain text, WiFi networks, vCards, or files into a scannable QR code.'
+      },
+      {
+        title: 'Logo Embedding & Custom Colors',
+        description: 'Embed custom logos in the center and choose custom foreground and background colors.'
+      },
+      {
+        title: 'High Resolution Downloads',
+        description: 'Export crisp, print-ready QR codes in PNG, vector SVG, and PDF formats.'
+      }
+    ],
+    faqs: [
+      {
+        question: 'Are the generated QR codes free to use commercially?',
+        answer: 'Yes! All QR codes generated on SmoothConvert are 100% free with no expiration, scan limits, or watermarks.'
+      },
+      {
+        question: 'Can I add a logo to the center of my QR code?',
+        answer: 'Yes! You can upload an image or company logo to embed in the center of the QR code with high error correction (Level H).'
+      },
+      {
+        question: 'What file formats can I download?',
+        answer: 'You can download your generated QR code in PNG, vector SVG, or PDF format directly to your phone or desktop.'
+      }
+    ],
+    relatedSlugs: ['scan-to-pdf', 'host-image-to-url', 'jpg-to-pdf', 'image-to-pdf']
+  },
+
+  'qr-converter': {
+    slug: 'qr-converter',
+    seoTitle: 'Free QR Code Generator & Converter – Create Downloadable QR Codes | SmoothConvert',
+    metaDescription: 'Generate custom, high-resolution QR codes from links, images, text, and files. Download as PNG, SVG, or PDF instantly with custom colors.',
+    keywords: ['qr code generator', 'qr converter', 'create qr code free', 'link to qr code', 'image to qr code', 'download qr png'],
+    h1: 'Free Online QR Code Converter & Generator',
+    subtitle: 'Generate high-resolution, customizable QR codes from websites, links, images, text, and files. Download instantly in PNG, SVG, or PDF format with zero limits.',
+    howToSteps: [
+      {
+        step: 1,
+        title: 'Enter Content or Upload Image',
+        description: 'Type a website URL, write a message, or upload an image to generate your QR code.'
+      },
+      {
+        step: 2,
+        title: 'Customize Design & Colors',
+        description: 'Choose custom brand colors, error correction levels, or embed your company logo in the center.'
+      },
+      {
+        step: 3,
+        title: 'Download in High Resolution',
+        description: 'Download your QR code immediately as PNG, vector SVG, or PDF directly to your device.'
+      }
+    ],
+    features: [
+      {
+        title: 'Universal Content Support',
+        description: 'Easily encode web links, plain text, WiFi networks, vCards, or files into a scannable QR code.'
+      },
+      {
+        title: 'Logo Embedding & Custom Colors',
+        description: 'Embed custom logos in the center and choose custom foreground and background colors.'
+      },
+      {
+        title: 'High Resolution Downloads',
+        description: 'Export crisp, print-ready QR codes in PNG, vector SVG, and PDF formats.'
+      }
+    ],
+    faqs: [
+      {
+        question: 'Are the generated QR codes free to use commercially?',
+        answer: 'Yes! All QR codes generated on SmoothConvert are 100% free with no expiration, scan limits, or watermarks.'
+      },
+      {
+        question: 'Can I add a logo to the center of my QR code?',
+        answer: 'Yes! You can upload an image or company logo to embed in the center of the QR code with high error correction (Level H).'
+      },
+      {
+        question: 'What file formats can I download?',
+        answer: 'You can download your generated QR code in PNG, vector SVG, or PDF format directly to your phone or desktop.'
+      }
+    ],
+    relatedSlugs: ['scan-to-pdf', 'host-image-to-url', 'jpg-to-pdf', 'image-to-pdf']
   }
 };

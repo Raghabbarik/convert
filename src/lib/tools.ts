@@ -26,6 +26,7 @@ import {
   Target,
   Camera,
   Scaling,
+  QrCode,
 } from 'lucide-react';
 
 export type Tool = {
@@ -65,6 +66,7 @@ export const iconMap = {
   Target,
   Camera,
   Scaling,
+  QrCode,
 };
 
 export const tools: Tool[] = [
@@ -385,5 +387,23 @@ export const tools: Tool[] = [
     icon: ShieldCheck,
     color: '#0284c7',
     category: 'Edit PDF',
+  },
+  {
+    slug: 'qr-generator',
+    name: 'QR Code Converter',
+    description: 'Generate customizable, high-resolution QR codes from links, images, text, and files with instant download.',
+    iconName: 'QrCode',
+    icon: QrCode,
+    color: '#6246EA',
+    category: 'Convert to PDF',
+  },
+  {
+    slug: 'qr-converter',
+    name: 'QR Code Converter',
+    description: 'Generate customizable, high-resolution QR codes from links, images, text, and files with instant download.',
+    iconName: 'QrCode',
+    icon: QrCode,
+    color: '#6246EA',
+    category: 'Convert to PDF',
   },
 ];

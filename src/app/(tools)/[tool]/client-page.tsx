@@ -45,6 +45,10 @@ import {
   Smartphone,
   QrCode,
   ShieldCheck,
+  Link as LinkIcon,
+  Palette,
+  Check,
+  Trash2,
 } from 'lucide-react';
 import { generateVerifiableCertificatePdf } from '@/lib/certificate-generator';
 import { Button } from '@/components/ui/button';
@@ -225,6 +229,20 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [certPreviewQr, setCertPreviewQr] = useState<string | null>(null);
   const [certVerifyUrl, setCertVerifyUrl] = useState<string | null>(null);
 
+  // QR Code Converter & Generator states
+  const [qrTab, setQrTab] = useState<'url' | 'text' | 'image'>('url');
+  const [qrUrl, setQrUrl] = useState('https://smoothconvert.vercel.app');
+  const [qrText, setQrText] = useState('');
+  const [qrColor, setQrColor] = useState('#6246EA');
+  const [qrBgColor, setQrBgColor] = useState('#FFFFFF');
+  const [qrResolution, setQrResolution] = useState(1024);
+  const [qrErrorCorrection, setQrErrorCorrection] = useState<'L' | 'M' | 'Q' | 'H'>('M');
+  const [qrLogoDataUrl, setQrLogoDataUrl] = useState<string | null>(null);
+  const [qrUploadedFile, setQrUploadedFile] = useState<File | null>(null);
+  const [qrLivePreview, setQrLivePreview] = useState<string | null>(null);
+  const [qrIsPreviewLoading, setQrIsPreviewLoading] = useState(false);
+  const qrLogoInputRef = useRef<HTMLInputElement>(null);
+
   // Execution states
   const [conversionState, setConversionState] = useState<ConversionState>('idle');
   const [progress, setProgress] = useState(0);
@@ -356,6 +374,111 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       isCancelled = true;
     };
   }, [files, tool.slug]);
+
+  // Real-time Live QR Preview generator
+  useEffect(() => {
+    if (tool.slug !== 'qr-generator' && tool.slug !== 'qr-converter') return;
+
+    let isMounted = true;
+    let timer: NodeJS.Timeout;
+
+    const updatePreview = async () => {
+      let content = 'https://smoothconvert.vercel.app';
+      if (qrTab === 'url') {
+        content = qrUrl.trim() || 'https://smoothconvert.vercel.app';
+      } else if (qrTab === 'text') {
+        content = qrText.trim() || 'SmoothConvert QR Code';
+      } else if (qrTab === 'image') {
+        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : 'https://smoothconvert.vercel.app');
+      }
+
+      try {
+        setQrIsPreviewLoading(true);
+        const QRCode = (await import('qrcode')).default;
+        const previewUrl = await QRCode.toDataURL(content, {
+          width: 440,
+          margin: 2,
+          errorCorrectionLevel: qrLogoDataUrl ? 'H' : qrErrorCorrection,
+          color: {
+            dark: qrColor,
+            light: qrBgColor === 'transparent' ? '#00000000' : qrBgColor,
+          },
+        });
+
+        if (isMounted) {
+          if (!qrLogoDataUrl) {
+            setQrLivePreview(previewUrl);
+          } else {
+            // Draw logo onto preview canvas
+            const qrImg = new Image();
+            qrImg.onload = () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 440;
+              canvas.height = 440;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                if (isMounted) setQrLivePreview(previewUrl);
+                return;
+              }
+              ctx.drawImage(qrImg, 0, 0, 440, 440);
+
+              const logoImg = new Image();
+              logoImg.onload = () => {
+                const logoSize = Math.round(440 * 0.22);
+                const centerPos = (440 - logoSize) / 2;
+                const radius = Math.round(logoSize * 0.18);
+                const badgePadding = Math.round(logoSize * 0.08);
+                const badgeSize = logoSize + badgePadding * 2;
+                const badgePos = (440 - badgeSize) / 2;
+
+                ctx.save();
+                ctx.fillStyle = qrBgColor === 'transparent' ? '#FFFFFF' : qrBgColor;
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                  ctx.roundRect(badgePos, badgePos, badgeSize, badgeSize, radius + 2);
+                } else {
+                  ctx.rect(badgePos, badgePos, badgeSize, badgeSize);
+                }
+                ctx.fill();
+                ctx.restore();
+
+                ctx.save();
+                ctx.beginPath();
+                if (typeof ctx.roundRect === 'function') {
+                  ctx.roundRect(centerPos, centerPos, logoSize, logoSize, radius);
+                } else {
+                  ctx.rect(centerPos, centerPos, logoSize, logoSize);
+                }
+                ctx.clip();
+                ctx.drawImage(logoImg, centerPos, centerPos, logoSize, logoSize);
+                ctx.restore();
+
+                if (isMounted) setQrLivePreview(canvas.toDataURL('image/png'));
+              };
+              logoImg.onerror = () => {
+                if (isMounted) setQrLivePreview(previewUrl);
+              };
+              logoImg.src = qrLogoDataUrl;
+            };
+            qrImg.onerror = () => {
+              if (isMounted) setQrLivePreview(previewUrl);
+            };
+            qrImg.src = previewUrl;
+          }
+        }
+      } catch (err) {
+        console.error('QR preview generation failed:', err);
+      } finally {
+        if (isMounted) setQrIsPreviewLoading(false);
+      }
+    };
+
+    timer = setTimeout(updatePreview, 250);
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
+  }, [tool.slug, qrTab, qrUrl, qrText, qrUploadedFile, qrColor, qrBgColor, qrErrorCorrection, qrLogoDataUrl]);
 
   const onFileChange = (newFiles: File[]) => {
     if (isMultiFile) {
@@ -582,6 +705,10 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         setError('Please enter a URL or HTML content.');
         return;
       }
+    } else if (tool.slug === 'qr-generator' || tool.slug === 'qr-converter') {
+      return handleGenerateQrCode();
+    } else if (tool.slug === 'certificate-generator') {
+      return handleGenerateCertificate();
     } else if (files.length === 0) {
       setError('Please select at least one file.');
       return;
@@ -612,25 +739,33 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         const file = files[0];
 
         if (splitMode === 'individual') {
-          // Split every page into individual file & package into ZIP
-          setStatusMessage('Rendering individual pages to ZIP...');
+          // Split every page into individual file & direct PDF downloads (no zip)
+          setStatusMessage('Rendering individual pages to direct PDF files...');
           const pdfDoc = await loadPdfJsDocument(file);
           const total = pdfDoc.numPages;
-          const zip = new JSZip();
 
-          for (let i = 0; i < total; i++) {
+          const firstPageBytes = await extractPdfPages(file, [0]);
+          const firstBlob = new Blob([firstPageBytes], { type: 'application/pdf' });
+          const firstPageUrl = URL.createObjectURL(firstBlob);
+          const firstPageName = `${file.name.replace(/\.pdf$/i, '')}-page-1.pdf`;
+
+          setResult({
+            url: firstPageUrl,
+            name: firstPageName,
+            directDownloadUrl: firstPageUrl,
+            directDownloadName: firstPageName,
+            newSize: firstBlob.size,
+          });
+
+          for (let i = 1; i < total; i++) {
             const singlePageBytes = await extractPdfPages(file, [i]);
-            zip.file(`page-${i + 1}.pdf`, singlePageBytes);
+            const blob = new Blob([singlePageBytes], { type: 'application/pdf' });
+            const pageUrl = URL.createObjectURL(blob);
+            setTimeout(() => {
+              triggerDownload(pageUrl, `${file.name.replace(/\.pdf$/i, '')}-page-${i + 1}.pdf`);
+            }, i * 350);
             setProgress(Math.round(((i + 1) / total) * 90));
           }
-
-          const zipBlob = await zip.generateAsync({ type: 'blob' });
-          const zipResultUrl = URL.createObjectURL(zipBlob);
-          setResult({
-            url: zipResultUrl,
-            name: `${file.name.replace(/\.pdf$/i, '')}-pages.zip`,
-            newSize: zipBlob.size,
-          });
         } else {
           // Extract selected pages or range directly into a single PDF
           let targetIndices: number[] = [];
@@ -1000,14 +1135,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
           zipName = `${file.name.replace(/\.pdf$/i, '')}-all-pages.zip`;
         }
 
-        // Default URL is the direct file if 1 page, or user can choose on result screen
+        // Default URL is ALWAYS the direct image file, never a ZIP format unless specifically a zip tool
         setResult({
-          url: total === 1 ? directFileUrl : (zipUrl || directFileUrl),
-          name: total === 1 ? directFileName : (zipName || directFileName),
+          url: directFileUrl,
+          name: directFileName,
           directDownloadUrl: directFileUrl,
           directDownloadName: directFileName,
-          zipUrl,
-          zipName,
+          zipUrl: tool.slug.includes('zip') ? zipUrl : undefined,
+          zipName: tool.slug.includes('zip') ? zipName : undefined,
           galleryImages: gallery,
           newSize: total === 1 ? firstPageBlob.size : undefined,
         });
@@ -1372,6 +1507,129 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     }
   };
 
+  const handleGenerateQrCode = async () => {
+    try {
+      setConversionState('processing');
+      setStatusMessage('Preparing high-resolution QR parameters...');
+      setProgress(20);
+      setError(null);
+
+      let content = 'https://smoothconvert.vercel.app';
+      if (qrTab === 'url') {
+        content = qrUrl.trim() || 'https://smoothconvert.vercel.app';
+      } else if (qrTab === 'text') {
+        content = qrText.trim() || 'SmoothConvert QR Code';
+      } else if (qrTab === 'image') {
+        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : 'https://smoothconvert.vercel.app');
+      }
+
+      setProgress(50);
+      setStatusMessage('Rendering crisp vector QR code in memory...');
+
+      const QRCode = (await import('qrcode')).default;
+      const effectiveSize = qrResolution || 1024;
+      const baseDataUrl = await QRCode.toDataURL(content, {
+        width: effectiveSize,
+        margin: 2,
+        errorCorrectionLevel: qrLogoDataUrl ? 'H' : qrErrorCorrection,
+        color: {
+          dark: qrColor,
+          light: qrBgColor === 'transparent' ? '#00000000' : qrBgColor,
+        },
+      });
+
+      let finalDataUrl = baseDataUrl;
+
+      if (qrLogoDataUrl) {
+        finalDataUrl = await new Promise<string>((resolve) => {
+          const qrImg = new Image();
+          qrImg.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = effectiveSize;
+            canvas.height = effectiveSize;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(baseDataUrl);
+
+            ctx.drawImage(qrImg, 0, 0, effectiveSize, effectiveSize);
+
+            const logoImg = new Image();
+            logoImg.onload = () => {
+              const logoSize = Math.round(effectiveSize * 0.22);
+              const centerPos = (effectiveSize - logoSize) / 2;
+              const radius = Math.round(logoSize * 0.18);
+              const badgePadding = Math.round(logoSize * 0.08);
+              const badgeSize = logoSize + badgePadding * 2;
+              const badgePos = (effectiveSize - badgeSize) / 2;
+
+              ctx.save();
+              ctx.fillStyle = qrBgColor === 'transparent' ? '#FFFFFF' : qrBgColor;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
+              ctx.shadowBlur = Math.round(effectiveSize * 0.015);
+              ctx.beginPath();
+              if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(badgePos, badgePos, badgeSize, badgeSize, radius + 2);
+              } else {
+                ctx.rect(badgePos, badgePos, badgeSize, badgeSize);
+              }
+              ctx.fill();
+              ctx.restore();
+
+              ctx.save();
+              ctx.beginPath();
+              if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(centerPos, centerPos, logoSize, logoSize, radius);
+              } else {
+                ctx.rect(centerPos, centerPos, logoSize, logoSize);
+              }
+              ctx.clip();
+              ctx.drawImage(logoImg, centerPos, centerPos, logoSize, logoSize);
+              ctx.restore();
+
+              resolve(canvas.toDataURL('image/png'));
+            };
+            logoImg.onerror = () => resolve(baseDataUrl);
+            logoImg.src = qrLogoDataUrl;
+          };
+          qrImg.onerror = () => resolve(baseDataUrl);
+          qrImg.src = baseDataUrl;
+        });
+      }
+
+      setProgress(85);
+      setStatusMessage('Creating direct download file...');
+
+      const resp = await fetch(finalDataUrl);
+      const blob = await resp.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const filename = `qrcode-${Date.now()}.png`;
+
+      setResult({
+        url: objectUrl,
+        name: filename,
+        directDownloadUrl: objectUrl,
+        directDownloadName: filename,
+        newSize: blob.size,
+      });
+
+      setShowSuccessModal(true);
+      setProgress(100);
+      setConversionState('success');
+      toast({
+        title: 'QR Code Ready!',
+        description: 'High-resolution QR code generated successfully.',
+      });
+    } catch (err: any) {
+      console.error('QR code generation error:', err);
+      setConversionState('error');
+      setError(err?.message || 'Failed to generate QR code.');
+      toast({
+        title: 'Generation Failed',
+        description: err?.message || 'Could not generate QR code.',
+        variant: 'destructive',
+      });
+    }
+  };
+
   const reset = () => {
     setFiles([]);
     setUrl('');
@@ -1387,6 +1645,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     setPageGridItems([]);
     setImagePreviewUrl(null);
     setShowSuccessModal(true);
+    setQrText('');
+    setQrUploadedFile(null);
+    setQrLogoDataUrl(null);
   };
 
   // Render Idle State (Drop zone + Settings)
@@ -1551,6 +1812,385 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             {error && <p className="text-destructive text-sm mt-2">{error}</p>}
           </CardContent>
         </Card>
+      );
+    }
+
+    // QR Code Generator & Converter studio view
+    if (tool.slug === 'qr-generator' || tool.slug === 'qr-converter') {
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT / MAIN CONFIGURATOR (7 Cols) */}
+          <div className="lg:col-span-7 space-y-6">
+            <Card className="border-border/80 shadow-md overflow-hidden">
+              <CardContent className="p-5 sm:p-6 space-y-6">
+                {/* Header */}
+                <div className="flex items-center gap-3 pb-4 border-b border-border/60">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <QrCode className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
+                      QR Code Generator & Converter
+                      <Badge variant="secondary" className="text-[10px] bg-primary/15 text-primary border-primary/20">
+                        100% In-Browser HD
+                      </Badge>
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      Convert links, images, text, or files into high-resolution scannable QR codes with instant direct download.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Input Type Selector Tabs */}
+                <Tabs value={qrTab} onValueChange={(val: any) => setQrTab(val)} className="w-full">
+                  <TabsList className="grid grid-cols-3 w-full h-11 bg-muted/60 p-1 rounded-xl">
+                    <TabsTrigger value="url" className="text-xs font-semibold gap-1.5">
+                      <LinkIcon className="w-3.5 h-3.5" />
+                      URL / Link
+                    </TabsTrigger>
+                    <TabsTrigger value="text" className="text-xs font-semibold gap-1.5">
+                      <Type className="w-3.5 h-3.5" />
+                      Plain Text
+                    </TabsTrigger>
+                    <TabsTrigger value="image" className="text-xs font-semibold gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Image / Logo
+                    </TabsTrigger>
+                  </TabsList>
+
+                  {/* URL Tab Content */}
+                  <TabsContent value="url" className="space-y-3 pt-3">
+                    <Label className="text-xs font-semibold flex items-center justify-between">
+                      <span>Destination URL / Website Address</span>
+                      <span className="text-[10px] text-muted-foreground font-normal">Opens directly when scanned</span>
+                    </Label>
+                    <Input
+                      type="url"
+                      value={qrUrl}
+                      onChange={e => setQrUrl(e.target.value)}
+                      placeholder="https://yourwebsite.com or social link"
+                      className="h-11 font-medium text-sm rounded-xl"
+                    />
+                    {/* Quick Presets */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[11px] text-muted-foreground font-medium mr-1">Suggestions:</span>
+                      {[
+                        { label: 'Website', prefix: 'https://' },
+                        { label: 'WhatsApp', prefix: 'https://wa.me/' },
+                        { label: 'YouTube', prefix: 'https://youtube.com/' },
+                        { label: 'Instagram', prefix: 'https://instagram.com/' },
+                      ].map(item => (
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={() => {
+                            if (!qrUrl.startsWith(item.prefix)) {
+                              setQrUrl(item.prefix);
+                            }
+                          }}
+                          className="text-[11px] px-2 py-0.5 rounded-md bg-muted hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </TabsContent>
+
+                  {/* Text Tab Content */}
+                  <TabsContent value="text" className="space-y-3 pt-3">
+                    <Label className="text-xs font-semibold flex items-center justify-between">
+                      <span>Text Message / Notes</span>
+                      <span className="text-[10px] text-muted-foreground font-normal">{qrText.length} characters</span>
+                    </Label>
+                    <Textarea
+                      value={qrText}
+                      onChange={e => setQrText(e.target.value)}
+                      placeholder="Type or paste any text, WiFi credentials, message, or phone number here..."
+                      className="min-h-[100px] text-sm rounded-xl font-sans"
+                    />
+                  </TabsContent>
+
+                  {/* Image & Logo Tab Content */}
+                  <TabsContent value="image" className="space-y-4 pt-3">
+                    <div className="space-y-2">
+                      <Label className="text-xs font-semibold">Center Logo or Embedded Image</Label>
+                      <p className="text-[11px] text-muted-foreground">
+                        Upload an image or brand icon to embed securely in the center of your QR code.
+                      </p>
+
+                      <input
+                        ref={qrLogoInputRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setQrUploadedFile(file);
+                          const reader = new FileReader();
+                          reader.onload = ev => {
+                            setQrLogoDataUrl(ev.target?.result as string);
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+
+                      {qrLogoDataUrl ? (
+                        <div className="flex items-center justify-between p-3 rounded-xl border bg-muted/30">
+                          <div className="flex items-center gap-3">
+                            <img src={qrLogoDataUrl} alt="Logo" className="w-12 h-12 rounded-lg object-contain bg-white border p-1" />
+                            <div>
+                              <p className="text-xs font-semibold">{qrUploadedFile?.name || 'Custom Logo'}</p>
+                              <p className="text-[10px] text-muted-foreground">Logo will be centered in QR code</p>
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => {
+                              setQrLogoDataUrl(null);
+                              setQrUploadedFile(null);
+                              if (qrLogoInputRef.current) qrLogoInputRef.current.value = '';
+                            }}
+                            className="text-destructive hover:text-destructive h-8 px-2"
+                          >
+                            <Trash2 className="w-4 h-4 mr-1" />
+                            Remove
+                          </Button>
+                        </div>
+                      ) : (
+                        <div
+                          onClick={() => qrLogoInputRef.current?.click()}
+                          className="border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 cursor-pointer rounded-xl p-6 text-center space-y-2 transition-colors"
+                        >
+                          <div className="w-10 h-10 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+                            <UploadCloud className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold">Click to upload brand logo or photo</p>
+                            <p className="text-[10px] text-muted-foreground">PNG, JPG, SVG, WebP supported</p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </TabsContent>
+                </Tabs>
+
+                {/* Design & Colors Customization */}
+                <div className="space-y-4 pt-2 border-t border-border/60">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5" />
+                    Color & Design Styling
+                  </h4>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Foreground Color */}
+                    <div className="space-y-2">
+                      <Label className="text-xs font-semibold">Foreground / QR Pattern</Label>
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-1">
+                          {[
+                            { color: '#6246EA', name: 'Brand Purple' },
+                            { color: '#000000', name: 'Black' },
+                            { color: '#0284c7', name: 'Sky' },
+                            { color: '#059669', name: 'Emerald' },
+                            { color: '#e11d48', name: 'Rose' },
+                          ].map(item => (
+                            <button
+                              key={item.color}
+                              type="button"
+                              onClick={() => setQrColor(item.color)}
+                              className={cn(
+                                'w-7 h-7 rounded-lg border flex items-center justify-center transition-transform hover:scale-110',
+                                qrColor.toLowerCase() === item.color.toLowerCase() ? 'ring-2 ring-primary ring-offset-2' : ''
+                              )}
+                              style={{ backgroundColor: item.color }}
+                              title={item.name}
+                            >
+                              {qrColor.toLowerCase() === item.color.toLowerCase() && (
+                                <Check className="w-3.5 h-3.5 text-white" />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="color"
+                          value={qrColor.startsWith('#') && qrColor.length === 7 ? qrColor : '#6246EA'}
+                          onChange={e => setQrColor(e.target.value)}
+                          className="w-8 h-8 rounded-lg cursor-pointer border p-0.5 bg-background shrink-0"
+                          title="Custom Color"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Background Color */}
+                    <div className="space-y-2">
+                      <Label className="text-xs font-semibold">Background Color</Label>
+                      <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-1">
+                          {[
+                            { color: '#FFFFFF', name: 'White', label: 'bg-white text-black' },
+                            { color: '#F8FAFC', name: 'Slate', label: 'bg-slate-100 text-black' },
+                            { color: '#0F172A', name: 'Dark', label: 'bg-slate-900 text-white' },
+                          ].map(item => (
+                            <button
+                              key={item.color}
+                              type="button"
+                              onClick={() => setQrBgColor(item.color)}
+                              className={cn(
+                                'w-7 h-7 rounded-lg border flex items-center justify-center transition-transform hover:scale-110',
+                                item.label,
+                                qrBgColor.toLowerCase() === item.color.toLowerCase() ? 'ring-2 ring-primary ring-offset-2' : ''
+                              )}
+                              style={{ backgroundColor: item.color }}
+                              title={item.name}
+                            >
+                              {qrBgColor.toLowerCase() === item.color.toLowerCase() && (
+                                <Check className={cn('w-3.5 h-3.5', item.color === '#0F172A' ? 'text-white' : 'text-black')} />
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="color"
+                          value={qrBgColor.startsWith('#') && qrBgColor.length === 7 ? qrBgColor : '#FFFFFF'}
+                          onChange={e => setQrBgColor(e.target.value)}
+                          className="w-8 h-8 rounded-lg cursor-pointer border p-0.5 bg-background shrink-0"
+                          title="Custom Background"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Resolution & Error Correction */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Image Quality / Resolution</Label>
+                      <select
+                        value={qrResolution}
+                        onChange={e => setQrResolution(Number(e.target.value))}
+                        className="w-full h-10 px-3 text-xs rounded-lg border border-input bg-background font-medium"
+                      >
+                        <option value={512}>Standard (512 × 512 px)</option>
+                        <option value={1024}>High Definition (1024 × 1024 px) - Recommended</option>
+                        <option value={2048}>Ultra 4K Print (2048 × 2048 px)</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Error Correction Level</Label>
+                      <select
+                        value={qrErrorCorrection}
+                        onChange={e => setQrErrorCorrection(e.target.value as any)}
+                        disabled={Boolean(qrLogoDataUrl)}
+                        className="w-full h-10 px-3 text-xs rounded-lg border border-input bg-background font-medium disabled:opacity-70"
+                      >
+                        <option value="L">Level L (7% recovery - Smallest size)</option>
+                        <option value="M">Level M (15% recovery - Standard)</option>
+                        <option value="Q">Level Q (25% recovery - High durability)</option>
+                        <option value="H">Level H (30% recovery - Max resilience & logos)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Big Primary Action Button */}
+                <Button
+                  size="lg"
+                  onClick={handleGenerateQrCode}
+                  className="w-full gap-2 font-bold shadow-md bg-gradient-to-r from-primary to-primary/90 text-primary-foreground min-h-[48px] rounded-xl text-sm"
+                >
+                  <QrCode className="w-5 h-5" />
+                  Generate & Download QR Code 📥
+                </Button>
+                {error && <p className="text-destructive text-xs mt-1 text-center font-medium">{error}</p>}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* RIGHT COLUMN: LIVE INTERACTIVE PREVIEW (5 Cols) */}
+          <div className="lg:col-span-5 space-y-4">
+            <Card className="border-border/80 shadow-md overflow-hidden bg-gradient-to-b from-card to-muted/20">
+              <CardContent className="p-6 text-center space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-border/60">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    Instant Live Preview
+                  </span>
+                  <Badge variant="outline" className="text-[10px] font-mono">
+                    {qrResolution} × {qrResolution}px
+                  </Badge>
+                </div>
+
+                {/* QR Display Area */}
+                <div className="relative p-6 rounded-2xl bg-muted/40 border border-border/80 flex items-center justify-center min-h-[280px]">
+                  {qrLivePreview ? (
+                    <div
+                      className="p-3 rounded-2xl shadow-lg border transition-all duration-300"
+                      style={{ backgroundColor: qrBgColor === 'transparent' ? '#FFFFFF' : qrBgColor }}
+                    >
+                      <img
+                        src={qrLivePreview}
+                        alt="QR Code Live Preview"
+                        className="w-56 h-56 object-contain rounded-lg"
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-muted-foreground gap-2">
+                      <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                      <span className="text-xs">Generating preview...</span>
+                    </div>
+                  )}
+
+                  {qrIsPreviewLoading && (
+                    <div className="absolute inset-0 bg-background/40 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+                      <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground font-medium">
+                    ⚡ Instant Scannable with iPhone & Android camera apps
+                  </p>
+
+                  <Button
+                    size="lg"
+                    onClick={handleGenerateQrCode}
+                    className="w-full gap-2 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md rounded-xl"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download High-Res PNG
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="w-full text-xs text-muted-foreground hover:text-foreground gap-1.5"
+                  >
+                    <Link href="/verify">
+                      <Camera className="w-3.5 h-3.5 text-primary" />
+                      Test Scan with Built-in QR Scanner
+                    </Link>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Privacy Guarantee Card */}
+            <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 flex items-start gap-3">
+              <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1 text-muted-foreground">
+                <p className="font-semibold text-foreground">100% In-Browser Privacy</p>
+                <p>
+                  Your links, text, and images are rendered directly inside your device memory. Zero telemetry, zero cloud tracking, zero server uploads.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       );
     }
 
@@ -2948,7 +3588,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <span>Completed Successfully!</span>
               </div>
               <h3 className="text-xl sm:text-2xl font-bold font-headline text-foreground">
-                {tool.slug === 'certificate-generator' ? 'Certificate Ready!' : 'Your File is Ready!'}
+                {tool.slug === 'certificate-generator' ? 'Certificate Ready!' : (tool.slug === 'qr-generator' || tool.slug === 'qr-converter' ? 'QR Code Ready!' : 'Your File is Ready!')}
               </h3>
               <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mx-auto">
                 Tap below to download your completed file directly to your device.
@@ -2977,6 +3617,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </div>
               )}
             </div>
+
+            {/* QR Code preview if qr tool */}
+            {(tool.slug === 'qr-generator' || tool.slug === 'qr-converter') && result?.url && (
+              <div className="p-3 bg-muted/40 border border-border/60 rounded-2xl max-w-xs mx-auto text-center space-y-1.5">
+                <img src={result.url} alt="QR Code" className="w-36 h-36 mx-auto rounded-xl p-2 bg-white border object-contain shadow-sm" />
+                <p className="text-[11px] font-medium text-muted-foreground">Scannable instantly with any camera app</p>
+              </div>
+            )}
 
             {/* Certificate QR preview if certificate */}
             {tool.slug === 'certificate-generator' && certPreviewQr && (
@@ -3037,8 +3685,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </Button>
               )}
 
-              {/* ZIP DOWNLOAD (if available) */}
-              {result?.zipUrl && (
+              {/* ZIP DOWNLOAD (Only for explicit ZIP conversion tools) */}
+              {tool.slug.includes('zip') && result?.zipUrl && (
                 <Button
                   size="lg"
                   variant="secondary"
@@ -3046,7 +3694,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                   className="w-full gap-2 h-11 font-semibold text-xs rounded-2xl min-h-[44px]"
                 >
                   <FileArchive className="w-4 h-4" />
-                  <span>Download All as ZIP Archive</span>
+                  <span>Download as ZIP Archive</span>
                 </Button>
               )}
 
@@ -3208,6 +3856,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             </div>
           )}
 
+          {/* QR Code display */}
+          {(tool.slug === 'qr-generator' || tool.slug === 'qr-converter') && result?.url && (
+            <div className="p-4 bg-muted/30 border border-border/60 rounded-2xl max-w-sm mx-auto text-center space-y-3">
+              <img src={result.url} alt="QR Code" className="w-52 h-52 mx-auto rounded-xl p-3 bg-white border shadow-sm object-contain" />
+              <p className="text-xs text-muted-foreground font-medium">Scannable instantly with any camera app</p>
+            </div>
+          )}
+
           {/* Gallery view for PDF to Image */}
           {result?.galleryImages && result.galleryImages.length > 0 && (
             <div className="space-y-3 text-left pt-2">
@@ -3215,7 +3871,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <h4 className="font-semibold text-sm">
                   Rendered Pages ({result.galleryImages.length})
                 </h4>
-                {result.zipUrl && (
+                {tool.slug.includes('zip') && result?.zipUrl && (
                   <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
                     <a href={result.zipUrl} download={result.zipName}>
                       <FileArchive className="w-3.5 h-3.5" />
@@ -3339,8 +3995,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <span>Open in Browser</span>
             </Button>
 
-            {/* Optional ZIP Download Button if multi-file */}
-            {result?.zipUrl && (
+            {/* Optional ZIP Download Button only for explicit ZIP tools */}
+            {tool.slug.includes('zip') && result?.zipUrl && (
               <Button
                 size="lg"
                 variant="secondary"

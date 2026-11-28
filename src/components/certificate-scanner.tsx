@@ -85,13 +85,15 @@ export function CertificateScanner({
 
       setScannedResult(decodedText);
 
-      // Stop camera once scanned to freeze view and save battery
+      // Stop camera once scanned to freeze view, save battery, and protect privacy
       if (scannerRef.current) {
         try {
           if (scannerRef.current.isScanning) {
             scannerRef.current.stop().catch(() => {});
           }
+          scannerRef.current.clear();
         } catch {}
+        scannerRef.current = null;
         setIsScanning(false);
       }
 
@@ -359,18 +361,24 @@ export function CertificateScanner({
     };
   }, [autoStart, startScanner]);
 
-  // Clean up scanner on unmount
+  // Clean up scanner on unmount or tab backgrounding for 100% privacy
   useEffect(() => {
-    return () => {
-      if (scannerRef.current) {
-        try {
-          if (scannerRef.current.isScanning) {
-            scannerRef.current.stop().catch(() => {});
-          }
-        } catch {}
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopScanner();
       }
     };
-  }, []);
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', stopScanner);
+    window.addEventListener('beforeunload', stopScanner);
+
+    return () => {
+      stopScanner();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', stopScanner);
+      window.removeEventListener('beforeunload', stopScanner);
+    };
+  }, [stopScanner]);
 
   // Handle native camera capture or image upload
   const handleFileScan = async (e: React.ChangeEvent<HTMLInputElement>) => {

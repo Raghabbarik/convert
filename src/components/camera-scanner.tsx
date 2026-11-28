@@ -121,8 +121,14 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
 
   const stopCamera = () => {
     if (stream) {
-      stream.getTracks().forEach(track => track.stop());
+      stream.getTracks().forEach(track => {
+        track.stop();
+        track.enabled = false;
+      });
       setStream(null);
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
     }
     setCameraActive(false);
   };
@@ -146,6 +152,9 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     setCapturedImages(prev => [...prev, dataUrl]);
+
+    // 100% PRIVACY & SECURITY: Instantly shut down the camera hardware after taking the picture
+    stopCamera();
   };
 
   // Handle native phone camera captures or gallery file picks
@@ -206,10 +215,20 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
   };
 
   useEffect(() => {
-    return () => {
-      if (stream) {
-        stream.getTracks().forEach(t => t.stop());
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopCamera();
       }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', stopCamera);
+    window.addEventListener('beforeunload', stopCamera);
+
+    return () => {
+      stopCamera();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', stopCamera);
+      window.removeEventListener('beforeunload', stopCamera);
     };
   }, [stream]);
 
