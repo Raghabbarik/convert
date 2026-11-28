@@ -15,7 +15,6 @@ import { ChevronDown, Search, Menu, X, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { Input } from './ui/input';
 import { ThemeToggle } from './theme-toggle';
-import { Badge } from './ui/badge';
 
 const organizeTools = tools.filter(t => t.category === 'Organize PDF');
 const optimizeTools = tools.filter(t => t.category === 'Optimize PDF');
@@ -225,7 +224,7 @@ export function Header({ onSearchChange }: HeaderProps) {
           </nav>
         </div>
 
-        {/* Right Search, Theme Toggle & Free Badge */}
+        {/* Right Search & Theme Toggle */}
         <div className="flex items-center gap-3">
           {/* Live Search Input */}
           <div className="relative hidden sm:block w-48 md:w-60">
@@ -238,10 +237,6 @@ export function Header({ onSearchChange }: HeaderProps) {
               className="pl-9 h-9 text-xs bg-muted/50 border-border/60 rounded-xl focus:bg-background transition-colors"
             />
           </div>
-
-          <Badge variant="secondary" className="hidden md:inline-flex text-[11px] font-medium py-1 px-2.5 bg-green-500/10 text-green-700 dark:text-green-400 border border-green-500/20">
-            Free • No Signup
-          </Badge>
 
           {/* Dark / Light Theme Toggle */}
           <ThemeToggle />
