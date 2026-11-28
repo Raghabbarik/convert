@@ -32,7 +32,7 @@ export default function TermsPage() {
             <h2 className="text-xl font-bold text-foreground">1. Acceptance of Terms</h2>
             <p>
               By accessing and using SmoothConvert (&quot;the Service&quot;), available at 
-              <code>https://swiftconvert-five.vercel.app/</code>, you agree to be bound by these Terms of Service. 
+              <code>https://smoothconvert.vercel.app/</code>, you agree to be bound by these Terms of Service. 
               If you do not agree with any part of these terms, you should immediately cease use of the Service.
             </p>
           </section>

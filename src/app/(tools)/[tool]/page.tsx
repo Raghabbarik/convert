@@ -25,7 +25,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 
-const siteUrl = 'https://swiftconvert-five.vercel.app';
+const siteUrl = 'https://smoothconvert.vercel.app';
 
 export async function generateStaticParams() {
   return tools.map(tool => ({

@@ -5,18 +5,19 @@ import { Toaster } from '@/components/ui/toaster';
 import { FirebaseClientProvider } from '@/firebase';
 import './globals.css';
 
-const siteUrl = 'https://swiftconvert-five.vercel.app';
+const siteUrl = 'https://smoothconvert.vercel.app';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: 'SmoothConvert — Free Online PDF & Image File Studio',
+    default: 'Free Online File Converter – PDF & Image Tools | SmoothConvert',
     template: '%s | SmoothConvert',
   },
   description:
-    'Free, fast, and 100% private in-browser file studio. Merge, split, compress, edit, convert, watermark, and OCR PDFs and images with zero server uploads.',
+    'Convert PDF, JPG, PNG, Word, Excel and PowerPoint files online for free. Merge, split, compress and convert files easily with SmoothConvert.',
   applicationName: 'SmoothConvert',
   keywords: [
+    'Free Online File Converter',
     'pdf converter',
     'merge pdf online',
     'split pdf online',
@@ -28,6 +29,7 @@ export const metadata: Metadata = {
     'pdf to word',
     'word to pdf',
     'excel to pdf',
+    'powerpoint to pdf',
     'ocr pdf',
     'edit pdf online',
     'add watermark to pdf',
@@ -39,7 +41,7 @@ export const metadata: Metadata = {
   creator: 'SmoothConvert',
   publisher: 'SmoothConvert',
   alternates: {
-    canonical: '/',
+    canonical: 'https://smoothconvert.vercel.app/',
   },
   robots: {
     index: true,
@@ -55,11 +57,10 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: siteUrl,
+    url: 'https://smoothconvert.vercel.app/',
     siteName: 'SmoothConvert',
-    title: 'SmoothConvert — Free Online PDF & Image File Studio',
-    description:
-      'Fast, free, and 100% private in-browser file studio. Merge, split, compress, edit, convert, and scan PDFs and images without server uploads.',
+    title: 'Free Online File Converter | SmoothConvert',
+    description: 'Convert images, PDFs and documents online with free SmoothConvert tools.',
     images: [
       {
         url: '/icon.svg',
@@ -71,9 +72,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'SmoothConvert — Free Online PDF & Image File Studio',
-    description:
-      'Fast, free, and 100% private in-browser file studio. Zero server uploads, no file size limits, 100% free.',
+    title: 'Free Online File Converter | SmoothConvert',
+    description: 'Convert images, PDFs and documents online with free SmoothConvert tools.',
     images: ['/icon.svg'],
   },
   icons: {

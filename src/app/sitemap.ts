@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { tools } from '@/lib/tools';
 
-const siteUrl = 'https://swiftconvert-five.vercel.app';
+const siteUrl = 'https://smoothconvert.vercel.app';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const currentDate = new Date().toISOString();

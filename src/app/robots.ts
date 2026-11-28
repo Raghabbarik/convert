@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 
-const siteUrl = 'https://swiftconvert-five.vercel.app';
+const siteUrl = 'https://smoothconvert.vercel.app';
 
 export default function robots(): MetadataRoute.Robots {
   return {
