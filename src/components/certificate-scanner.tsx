@@ -11,13 +11,15 @@ import {
   Copy,
   RefreshCw,
   CheckCircle2,
-  Sparkles,
   SwitchCamera,
   QrCode,
   Link as LinkIcon,
   X,
   ShieldCheck,
-  Zap,
+  CameraOff,
+  Lock,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
@@ -44,10 +46,12 @@ export function CertificateScanner({
 
   const [isStarting, setIsStarting] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
+  const [isBlocked, setIsBlocked] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [scannedResult, setScannedResult] = useState<string | null>(null);
   const [isProcessingFile, setIsProcessingFile] = useState(false);
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
+  const [showUnblockGuide, setShowUnblockGuide] = useState(false);
 
   // Synthetic audio beep notification on successful scan
   const playBeep = () => {
@@ -80,7 +84,7 @@ export function CertificateScanner({
 
       setScannedResult(decodedText);
 
-      // Stop camera once scanned to save battery and freeze view
+      // Stop camera once scanned to freeze and save power
       if (scannerRef.current) {
         try {
           if (scannerRef.current.isScanning) {
@@ -137,7 +141,6 @@ export function CertificateScanner({
       setScannedResult(null);
 
       try {
-        // Stop any running instance
         if (scannerRef.current) {
           try {
             if (scannerRef.current.isScanning) {
@@ -160,28 +163,37 @@ export function CertificateScanner({
         });
         scannerRef.current = html5QrCode;
 
-        // Configuration for ultra-fast instant scanning
         const config: any = {
-          fps: 20, // 20 scans per second
+          fps: 20,
           experimentalFeatures: {
-            useBarCodeDetectorIfSupported: true, // Hardware accelerated scanning on Android Chrome/Safari
+            useBarCodeDetectorIfSupported: true,
           },
         };
 
         let started = false;
 
-        // Attempt 1: Start with chosen facing mode
+        // Attempt 1: Start with selected facing mode
         try {
           await html5QrCode.start(
             { facingMode: mode },
             config,
             (decodedText: string) => handleDecodedText(decodedText),
-            () => {} // Frame miss noop
+            () => {}
           );
           started = true;
-        } catch (envErr) {
-          console.warn('FacingMode camera start failed, querying device list...', envErr);
-          // Attempt 2: Select rear camera from device enumeration
+          setIsBlocked(false);
+        } catch (envErr: any) {
+          console.warn('FacingMode camera start failed:', envErr);
+          // If explicitly blocked by user or policy, throw to handle gracefully
+          if (
+            envErr?.name === 'NotAllowedError' ||
+            String(envErr).includes('Permission') ||
+            String(envErr).includes('permission')
+          ) {
+            throw envErr;
+          }
+
+          // Attempt 2: Select rear camera from enumeration
           try {
             const devices = await Html5Qrcode.getCameras();
             if (devices && devices.length > 0) {
@@ -195,11 +207,18 @@ export function CertificateScanner({
                 () => {}
               );
               started = true;
+              setIsBlocked(false);
             } else {
               throw envErr;
             }
-          } catch (deviceErr) {
-            console.warn('Device fallback failed, trying default user camera...', deviceErr);
+          } catch (deviceErr: any) {
+            if (
+              deviceErr?.name === 'NotAllowedError' ||
+              String(deviceErr).includes('Permission') ||
+              String(deviceErr).includes('permission')
+            ) {
+              throw deviceErr;
+            }
             // Attempt 3: Any available camera
             await html5QrCode.start(
               { facingMode: 'user' },
@@ -208,27 +227,33 @@ export function CertificateScanner({
               () => {}
             );
             started = true;
+            setIsBlocked(false);
           }
         }
 
         if (started) {
           setIsScanning(true);
+          setIsBlocked(false);
         }
       } catch (err: any) {
-        console.error('Html5Qrcode start error:', err);
+        console.error('Html5Qrcode camera error:', err);
         setIsScanning(false);
         const errMsg = String(err?.message || err);
-        if (
+        const isPermDenied =
           err?.name === 'NotAllowedError' ||
-          errMsg.includes('Permission') ||
-          errMsg.includes('permission')
-        ) {
+          err?.name === 'PermissionDeniedError' ||
+          errMsg.toLowerCase().includes('permission') ||
+          errMsg.toLowerCase().includes('notallowed');
+
+        if (isPermDenied) {
+          setIsBlocked(true);
+          setShowUnblockGuide(true);
           setCameraError(
-            'Camera access is blocked in your browser. Tap the 🔒 lock icon in Chrome address bar > Site Settings > Allow Camera, or tap "Snap with Phone Camera" below.'
+            'Camera permission is blocked in your browser. You can still scan instantly using "Snap with Phone Camera" below, or unblock live video using the steps below.'
           );
         } else {
           setCameraError(
-            'Live video feed is unavailable. You can tap "Snap with Phone Camera" below to scan instantly with your phone camera.'
+            'Live video camera is currently unavailable. Tap "Snap with Phone Camera" below to scan with your phone camera.'
           );
         }
       } finally {
@@ -247,9 +272,24 @@ export function CertificateScanner({
     await startScanner(nextMode);
   };
 
-  // Auto-start camera when component mounts
+  // Check browser permissions on mount and auto-start
   useEffect(() => {
     let isMounted = true;
+
+    // Check if permission is already explicitly denied
+    if (typeof navigator !== 'undefined' && navigator.permissions) {
+      try {
+        navigator.permissions
+          .query({ name: 'camera' as any })
+          .then((status) => {
+            if (isMounted && status.state === 'denied') {
+              setIsBlocked(true);
+              setShowUnblockGuide(true);
+            }
+          })
+          .catch(() => {});
+      } catch {}
+    }
 
     if (autoStart) {
       const timer = setTimeout(() => {
@@ -282,7 +322,7 @@ export function CertificateScanner({
     };
   }, []);
 
-  // Handle image upload or native camera snapshot
+  // Handle native camera capture or image upload
   const handleFileScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -322,11 +362,11 @@ export function CertificateScanner({
   const isCertificateUrl =
     scannedResult &&
     (scannedResult.includes('/verify?') ||
-      scannedResult.includes('data=') && scannedResult.includes('sig='));
+      (scannedResult.includes('data=') && scannedResult.includes('sig=')));
 
   return (
     <div className={className}>
-      {/* Hidden file inputs for permission-free native camera capture */}
+      {/* Hidden file inputs: OS-native camera capture (100% permission-free) */}
       <input
         ref={nativeCameraInputRef}
         type="file"
@@ -366,7 +406,7 @@ export function CertificateScanner({
             className="w-full h-full [&_video]:!w-full [&_video]:!h-full [&_video]:!object-cover [&_video]:!rounded-2xl"
           />
 
-          {/* Loading / Starting Indicator */}
+          {/* STATE 1: Starting Indicator */}
           {isStarting && (
             <div className="absolute inset-0 bg-background/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center animate-pulse">
@@ -377,8 +417,51 @@ export function CertificateScanner({
             </div>
           )}
 
-          {/* Inactive / Paused View */}
-          {!isScanning && !isStarting && (
+          {/* STATE 2: CAMERA ACCESS BLOCKED VIEW */}
+          {isBlocked && !isScanning && !isStarting && (
+            <div className="absolute inset-0 bg-card/98 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center space-y-3.5 z-10 animate-in fade-in">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center shadow-inner">
+                <CameraOff className="w-7 h-7" />
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-sm font-bold text-foreground">Camera Access Blocked</p>
+                <p className="text-[11px] text-muted-foreground max-w-[260px] leading-relaxed">
+                  Your browser blocked live camera stream. You can still scan immediately using your phone camera!
+                </p>
+              </div>
+
+              {/* Instant 1-Tap Solution: Native Phone Camera */}
+              <Button
+                onClick={() => nativeCameraInputRef.current?.click()}
+                className="w-full max-w-[240px] gap-2 font-semibold text-xs py-5 bg-primary hover:bg-primary/90 text-primary-foreground shadow-md"
+              >
+                <Camera className="w-4 h-4" /> Snap with Phone Camera
+              </Button>
+
+              <div className="flex items-center gap-2 pt-0.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => startScanner()}
+                  className="text-[11px] h-8 px-3 border-border/80"
+                >
+                  <RefreshCw className="w-3 h-3 mr-1" /> Try Live Again
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowUnblockGuide(!showUnblockGuide)}
+                  className="text-[11px] h-8 px-2 text-primary"
+                >
+                  <Lock className="w-3 h-3 mr-1" /> How to Unblock
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* STATE 3: INACTIVE / PAUSED VIEW (Normal non-blocked) */}
+          {!isScanning && !isStarting && !isBlocked && (
             <div className="absolute inset-0 bg-background/95 flex flex-col items-center justify-center p-6 text-center space-y-3 z-10">
               <div className="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shadow-sm">
                 <Camera className="w-7 h-7" />
@@ -392,10 +475,10 @@ export function CertificateScanner({
             </div>
           )}
 
-          {/* Animated Laser Reticle when Camera is Actively Scanning */}
+          {/* STATE 4: ACTIVELY SCANNING (With targeting overlay) */}
           {isScanning && (
             <>
-              {/* Corner brackets */}
+              {/* Corner targeting reticles */}
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 z-10">
                 <div className="relative w-48 h-48 sm:w-56 sm:h-56 rounded-2xl border-2 border-primary/50 shadow-[0_0_20px_rgba(98,70,234,0.25)]">
                   <div className="absolute -top-1 -left-1 w-5 h-5 border-t-4 border-l-4 border-primary rounded-tl-lg" />
@@ -430,8 +513,59 @@ export function CertificateScanner({
           )}
         </div>
 
+        {/* STEP-BY-STEP UNBLOCK GUIDE CARD */}
+        {showUnblockGuide && (
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-left max-w-md mx-auto space-y-3 text-xs animate-in fade-in">
+            <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 font-bold">
+              <span className="flex items-center gap-1.5">
+                <Lock className="w-4 h-4" /> How to Unblock Camera in Chrome / Safari
+              </span>
+              <button
+                onClick={() => setShowUnblockGuide(false)}
+                className="text-muted-foreground hover:text-foreground p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <ol className="space-y-2 text-muted-foreground list-decimal list-inside text-[11px] leading-relaxed">
+              <li>
+                <strong className="text-foreground">In Chrome:</strong> Look at the top address bar and tap the{' '}
+                <strong className="text-foreground">🔒 lock or 🎛️ tune icon</strong> next to the website address.
+              </li>
+              <li>
+                Tap <strong className="text-foreground">Permissions</strong> (or <strong className="text-foreground">Site Settings</strong>).
+              </li>
+              <li>
+                Find <strong className="text-foreground">Camera</strong> and switch it from <em>Block</em> to <strong className="text-emerald-600 dark:text-emerald-400 font-bold">Allow</strong>.
+              </li>
+              <li>
+                Tap the <strong className="text-foreground">Try Live Again</strong> button below or refresh the page.
+              </li>
+            </ol>
+
+            <div className="pt-1 flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => startScanner()}
+                className="text-xs h-8 gap-1.5 border-border/80"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Try Live Again
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => nativeCameraInputRef.current?.click()}
+                className="text-xs h-8 gap-1.5 bg-primary text-primary-foreground"
+              >
+                <Camera className="w-3.5 h-3.5" /> Use Phone Camera Instead
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* ERROR / NOTICE MESSAGE */}
-        {cameraError && (
+        {cameraError && !showUnblockGuide && (
           <div className="p-3.5 text-destructive bg-destructive/10 rounded-2xl text-xs max-w-md mx-auto text-left flex items-start gap-2.5 border border-destructive/20 animate-in fade-in">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -521,17 +655,17 @@ export function CertificateScanner({
           </div>
         )}
 
-        {/* ALTERNATIVE CAPTURE OPTIONS */}
+        {/* PRIMARY CAPTURE OPTIONS */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1 max-w-md mx-auto">
-          {/* Native Phone Camera (Bypasses browser permission limits) */}
+          {/* Native Phone Camera (100% Works even when browser live camera is blocked) */}
           <Button
-            variant="outline"
+            variant="default"
             size="sm"
             disabled={isProcessingFile}
             onClick={() => nativeCameraInputRef.current?.click()}
-            className="w-full sm:w-auto flex-1 gap-1.5 text-xs border-border/80 py-5"
+            className="w-full sm:w-auto flex-1 gap-1.5 text-xs py-5 bg-primary text-primary-foreground shadow-sm font-semibold"
           >
-            <Camera className="w-4 h-4 text-primary" />
+            <Camera className="w-4 h-4" />
             {isProcessingFile ? 'Scanning...' : 'Snap with Phone Camera'}
           </Button>
 
