@@ -385,35 +385,53 @@ export function HomeClient() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <Card className="border-border/60 bg-card p-6 rounded-2xl shadow-sm">
-                <div className="w-10 h-10 rounded-xl bg-green-500/10 text-green-600 flex items-center justify-center mb-4">
-                  <Shield className="w-5 h-5" />
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
+              <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-500/10 text-green-600 dark:text-green-400 flex items-center justify-center mb-3 sm:mb-4">
+                    <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">100% Privacy Guaranteed</h3>
+                  <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">
+                    Your files are processed directly inside your web browser. Documents never touch external servers.
+                  </p>
                 </div>
-                <h3 className="font-bold text-base mb-2">100% Privacy Guaranteed</h3>
-                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Your files are processed directly inside your own web browser. Your private documents, PDFs, and photos never touch external servers.
-                </p>
               </Card>
 
-              <Card className="border-border/60 bg-card p-6 rounded-2xl shadow-sm">
-                <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
-                  <Zap className="w-5 h-5" />
+              <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3 sm:mb-4">
+                    <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">Blazing Fast Execution</h3>
+                  <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">
+                    Zero upload wait time and zero download bottlenecks. File tools finish in milliseconds on your device.
+                  </p>
                 </div>
-                <h3 className="font-bold text-base mb-2">Blazing Fast Execution</h3>
-                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Zero upload queue time and zero download bottlenecks. File manipulations finish in milliseconds directly using your device hardware.
-                </p>
               </Card>
 
-              <Card className="border-border/60 bg-card p-6 rounded-2xl shadow-sm">
-                <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-600 flex items-center justify-center mb-4">
-                  <Smartphone className="w-5 h-5" />
+              <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-3 sm:mb-4">
+                    <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">Works on Any Device</h3>
+                  <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">
+                    Fully responsive for mobile phones, tablets, Mac, Windows, and Linux. No software installation needed.
+                  </p>
                 </div>
-                <h3 className="font-bold text-base mb-2">Works on Any Device</h3>
-                <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Fully responsive and optimized for mobile phones, tablets, Mac, Windows, and Linux. No software installation required.
-                </p>
+              </Card>
+
+              <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
+                <div>
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3 sm:mb-4">
+                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">100% Free & Unlimited</h3>
+                  <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">
+                    No subscription fees, no sign-up gates, and no watermarks. Convert, merge, and edit without limits.
+                  </p>
+                </div>
               </Card>
             </div>
           </div>
