@@ -24,8 +24,8 @@ import {
 } from 'lucide-react';
 
 export const metadata: Metadata = {
-  title: 'Stateless Certificate Verification | SmoothConvert',
-  description: 'Instant cryptographic verification of official certificates using HMAC-SHA256 signatures. 100% database-free and tamper-proof.',
+  title: 'Official Document Verification | SmoothConvert',
+  description: 'Instant verification of official certificates and documents with complete privacy.',
   robots: {
     index: false,
     follow: true,
@@ -54,15 +54,11 @@ export default async function VerifyPage({ searchParams }: VerifyPageProps) {
         <div className="container mx-auto max-w-2xl space-y-6">
           {/* Top Verification Header */}
           <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold mb-1">
-              <Lock className="w-3.5 h-3.5" />
-              <span>Stateless HMAC Cryptographic Verification</span>
-            </div>
             <h1 className="text-2xl sm:text-3xl font-black font-headline tracking-tight text-foreground">
               Official Document Verification
             </h1>
             <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto">
-              Cryptographically verified directly against the embedded HMAC signature without database storage.
+              Scan or verify document authenticity with instant validation and complete privacy.
             </p>
           </div>
 
@@ -244,10 +240,10 @@ export default async function VerifyPage({ searchParams }: VerifyPageProps) {
           <div className="text-center text-xs text-muted-foreground max-w-md mx-auto space-y-1 pt-4">
             <p className="flex items-center justify-center gap-1.5 font-medium text-foreground">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              100% Stateless & Cryptographically Secure
+              100% Private & Secure Verification
             </p>
             <p className="leading-relaxed">
-              Certificate records are signed with high-entropy HMAC-SHA256 secrets. Verification runs in constant time without any centralized database storage or tracking.
+              Verification runs in real-time with zero centralized tracking or document logging.
             </p>
           </div>
         </div>

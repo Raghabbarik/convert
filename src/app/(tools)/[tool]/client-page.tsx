@@ -231,7 +231,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
   // QR Code Converter & Generator states
   const [qrTab, setQrTab] = useState<'url' | 'text' | 'image'>('url');
-  const [qrUrl, setQrUrl] = useState('https://smoothconvert.vercel.app');
+  const [qrUrl, setQrUrl] = useState('');
   const [qrText, setQrText] = useState('');
   const [qrColor, setQrColor] = useState('#6246EA');
   const [qrBgColor, setQrBgColor] = useState('#FFFFFF');
@@ -383,19 +383,22 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     let timer: NodeJS.Timeout;
 
     const updatePreview = async () => {
-      let content = 'https://smoothconvert.vercel.app';
+      let content = '';
       if (qrTab === 'url') {
-        content = qrUrl.trim() || 'https://smoothconvert.vercel.app';
+        content = qrUrl.trim();
       } else if (qrTab === 'text') {
-        content = qrText.trim() || 'SmoothConvert QR Code';
+        content = qrText.trim();
       } else if (qrTab === 'image') {
-        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : 'https://smoothconvert.vercel.app');
+        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : '');
       }
+
+      // Clean sample preview if nothing entered yet
+      const previewText = content || 'https://example.com';
 
       try {
         setQrIsPreviewLoading(true);
         const QRCode = (await import('qrcode')).default;
-        const previewUrl = await QRCode.toDataURL(content, {
+        const previewUrl = await QRCode.toDataURL(previewText, {
           width: 440,
           margin: 2,
           errorCorrectionLevel: qrLogoDataUrl ? 'H' : qrErrorCorrection,
@@ -1509,26 +1512,38 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
   const handleGenerateQrCode = async () => {
     try {
+      let content = '';
+      if (qrTab === 'url') {
+        content = qrUrl.trim();
+      } else if (qrTab === 'text') {
+        content = qrText.trim();
+      } else if (qrTab === 'image') {
+        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : '');
+      }
+
+      if (!content && !qrLogoDataUrl) {
+        setError('Please enter a website link or text message.');
+        toast({
+          title: 'Input Required',
+          description: 'Please enter a URL or message to generate a QR code.',
+          variant: 'destructive',
+        });
+        return;
+      }
+
       setConversionState('processing');
       setStatusMessage('Preparing high-resolution QR parameters...');
       setProgress(20);
       setError(null);
 
-      let content = 'https://smoothconvert.vercel.app';
-      if (qrTab === 'url') {
-        content = qrUrl.trim() || 'https://smoothconvert.vercel.app';
-      } else if (qrTab === 'text') {
-        content = qrText.trim() || 'SmoothConvert QR Code';
-      } else if (qrTab === 'image') {
-        content = qrText.trim() || (qrUploadedFile ? `file:${qrUploadedFile.name}` : 'https://smoothconvert.vercel.app');
-      }
+      const textToEncode = content || 'https://example.com';
 
       setProgress(50);
       setStatusMessage('Rendering crisp vector QR code in memory...');
 
       const QRCode = (await import('qrcode')).default;
       const effectiveSize = qrResolution || 1024;
-      const baseDataUrl = await QRCode.toDataURL(content, {
+      const baseDataUrl = await QRCode.toDataURL(textToEncode, {
         width: effectiveSize,
         margin: 2,
         errorCorrectionLevel: qrLogoDataUrl ? 'H' : qrErrorCorrection,
@@ -1815,28 +1830,25 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       );
     }
 
-    // QR Code Generator & Converter studio view
+    // QR Code Generator & Converter clear studio view
     if (tool.slug === 'qr-generator' || tool.slug === 'qr-converter') {
       return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT / MAIN CONFIGURATOR (7 Cols) */}
           <div className="lg:col-span-7 space-y-6">
-            <Card className="border-border/80 shadow-md overflow-hidden">
-              <CardContent className="p-5 sm:p-6 space-y-6">
+            <Card className="border-border/80 shadow-md overflow-hidden bg-card">
+              <CardContent className="p-6 space-y-6">
                 {/* Header */}
                 <div className="flex items-center gap-3 pb-4 border-b border-border/60">
                   <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                     <QrCode className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base sm:text-lg text-foreground flex items-center gap-2">
-                      QR Code Generator & Converter
-                      <Badge variant="secondary" className="text-[10px] bg-primary/15 text-primary border-primary/20">
-                        100% In-Browser HD
-                      </Badge>
+                    <h3 className="font-bold text-lg text-foreground">
+                      QR Code Generator
                     </h3>
                     <p className="text-xs text-muted-foreground">
-                      Convert links, images, text, or files into high-resolution scannable QR codes with instant direct download.
+                      Create and customize high-resolution scannable QR codes instantly.
                     </p>
                   </div>
                 </div>
@@ -1844,165 +1856,165 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 {/* Input Type Selector Tabs */}
                 <Tabs value={qrTab} onValueChange={(val: any) => setQrTab(val)} className="w-full">
                   <TabsList className="grid grid-cols-3 w-full h-11 bg-muted/60 p-1 rounded-xl">
-                    <TabsTrigger value="url" className="text-xs font-semibold gap-1.5">
+                    <TabsTrigger value="url" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <LinkIcon className="w-3.5 h-3.5" />
-                      URL / Link
+                      Link / URL
                     </TabsTrigger>
-                    <TabsTrigger value="text" className="text-xs font-semibold gap-1.5">
+                    <TabsTrigger value="text" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <Type className="w-3.5 h-3.5" />
-                      Plain Text
+                      Text
                     </TabsTrigger>
-                    <TabsTrigger value="image" className="text-xs font-semibold gap-1.5">
+                    <TabsTrigger value="image" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <ImageIcon className="w-3.5 h-3.5" />
-                      Image / Logo
+                      Add Logo
                     </TabsTrigger>
                   </TabsList>
 
                   {/* URL Tab Content */}
-                  <TabsContent value="url" className="space-y-3 pt-3">
-                    <Label className="text-xs font-semibold flex items-center justify-between">
-                      <span>Destination URL / Website Address</span>
-                      <span className="text-[10px] text-muted-foreground font-normal">Opens directly when scanned</span>
+                  <TabsContent value="url" className="space-y-2 pt-3">
+                    <Label className="text-xs font-semibold text-foreground">
+                      Website URL or Link
                     </Label>
-                    <Input
-                      type="url"
-                      value={qrUrl}
-                      onChange={e => setQrUrl(e.target.value)}
-                      placeholder="https://yourwebsite.com or social link"
-                      className="h-11 font-medium text-sm rounded-xl"
-                    />
-                    {/* Quick Presets */}
-                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                      <span className="text-[11px] text-muted-foreground font-medium mr-1">Suggestions:</span>
-                      {[
-                        { label: 'Website', prefix: 'https://' },
-                        { label: 'WhatsApp', prefix: 'https://wa.me/' },
-                        { label: 'YouTube', prefix: 'https://youtube.com/' },
-                        { label: 'Instagram', prefix: 'https://instagram.com/' },
-                      ].map(item => (
+                    <div className="relative">
+                      <Input
+                        type="url"
+                        value={qrUrl}
+                        onChange={e => {
+                          setQrUrl(e.target.value);
+                          if (error) setError(null);
+                        }}
+                        placeholder="https://example.com/your-link"
+                        className="h-12 font-medium text-sm rounded-xl pr-10 bg-background"
+                      />
+                      {qrUrl && (
                         <button
-                          key={item.label}
                           type="button"
-                          onClick={() => {
-                            if (!qrUrl.startsWith(item.prefix)) {
-                              setQrUrl(item.prefix);
-                            }
-                          }}
-                          className="text-[11px] px-2 py-0.5 rounded-md bg-muted hover:bg-primary/10 hover:text-primary transition-colors text-muted-foreground"
+                          onClick={() => setQrUrl('')}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1 rounded-md transition-colors"
+                          title="Clear input"
                         >
-                          {item.label}
+                          <X className="w-4 h-4" />
                         </button>
-                      ))}
+                      )}
                     </div>
                   </TabsContent>
 
                   {/* Text Tab Content */}
-                  <TabsContent value="text" className="space-y-3 pt-3">
-                    <Label className="text-xs font-semibold flex items-center justify-between">
-                      <span>Text Message / Notes</span>
-                      <span className="text-[10px] text-muted-foreground font-normal">{qrText.length} characters</span>
-                    </Label>
+                  <TabsContent value="text" className="space-y-2 pt-3">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-semibold text-foreground">
+                        Plain Text or Message
+                      </Label>
+                      {qrText.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setQrText('')}
+                          className="text-[11px] text-muted-foreground hover:text-destructive flex items-center gap-1 transition-colors"
+                        >
+                          <X className="w-3 h-3" /> Clear
+                        </button>
+                      )}
+                    </div>
                     <Textarea
                       value={qrText}
-                      onChange={e => setQrText(e.target.value)}
-                      placeholder="Type or paste any text, WiFi credentials, message, or phone number here..."
-                      className="min-h-[100px] text-sm rounded-xl font-sans"
+                      onChange={e => {
+                        setQrText(e.target.value);
+                        if (error) setError(null);
+                      }}
+                      placeholder="Type or paste any text, notes, Wi-Fi details, or message..."
+                      className="min-h-[110px] text-sm rounded-xl font-sans resize-y bg-background"
                     />
                   </TabsContent>
 
                   {/* Image & Logo Tab Content */}
-                  <TabsContent value="image" className="space-y-4 pt-3">
-                    <div className="space-y-2">
-                      <Label className="text-xs font-semibold">Center Logo or Embedded Image</Label>
-                      <p className="text-[11px] text-muted-foreground">
-                        Upload an image or brand icon to embed securely in the center of your QR code.
-                      </p>
+                  <TabsContent value="image" className="space-y-3 pt-3">
+                    <Label className="text-xs font-semibold text-foreground">
+                      Center Logo or Emblem (Optional)
+                    </Label>
+                    <input
+                      ref={qrLogoInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setQrUploadedFile(file);
+                        const reader = new FileReader();
+                        reader.onload = ev => {
+                          setQrLogoDataUrl(ev.target?.result as string);
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
 
-                      <input
-                        ref={qrLogoInputRef}
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={e => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          setQrUploadedFile(file);
-                          const reader = new FileReader();
-                          reader.onload = ev => {
-                            setQrLogoDataUrl(ev.target?.result as string);
-                          };
-                          reader.readAsDataURL(file);
-                        }}
-                      />
-
-                      {qrLogoDataUrl ? (
-                        <div className="flex items-center justify-between p-3 rounded-xl border bg-muted/30">
-                          <div className="flex items-center gap-3">
-                            <img src={qrLogoDataUrl} alt="Logo" className="w-12 h-12 rounded-lg object-contain bg-white border p-1" />
-                            <div>
-                              <p className="text-xs font-semibold">{qrUploadedFile?.name || 'Custom Logo'}</p>
-                              <p className="text-[10px] text-muted-foreground">Logo will be centered in QR code</p>
-                            </div>
-                          </div>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => {
-                              setQrLogoDataUrl(null);
-                              setQrUploadedFile(null);
-                              if (qrLogoInputRef.current) qrLogoInputRef.current.value = '';
-                            }}
-                            className="text-destructive hover:text-destructive h-8 px-2"
-                          >
-                            <Trash2 className="w-4 h-4 mr-1" />
-                            Remove
-                          </Button>
-                        </div>
-                      ) : (
-                        <div
-                          onClick={() => qrLogoInputRef.current?.click()}
-                          className="border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 cursor-pointer rounded-xl p-6 text-center space-y-2 transition-colors"
-                        >
-                          <div className="w-10 h-10 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
-                            <UploadCloud className="w-5 h-5" />
-                          </div>
+                    {qrLogoDataUrl ? (
+                      <div className="flex items-center justify-between p-3.5 rounded-xl border bg-muted/30">
+                        <div className="flex items-center gap-3">
+                          <img src={qrLogoDataUrl} alt="Logo" className="w-12 h-12 rounded-lg object-contain bg-white border p-1 shadow-sm" />
                           <div>
-                            <p className="text-xs font-semibold">Click to upload brand logo or photo</p>
-                            <p className="text-[10px] text-muted-foreground">PNG, JPG, SVG, WebP supported</p>
+                            <p className="text-xs font-semibold truncate max-w-[200px]">{qrUploadedFile?.name || 'Custom Logo'}</p>
+                            <p className="text-[11px] text-muted-foreground">Embedded in center of QR code</p>
                           </div>
                         </div>
-                      )}
-                    </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setQrLogoDataUrl(null);
+                            setQrUploadedFile(null);
+                            if (qrLogoInputRef.current) qrLogoInputRef.current.value = '';
+                          }}
+                          className="text-destructive hover:text-destructive hover:bg-destructive/10 h-8 px-2.5 text-xs rounded-lg"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 mr-1" />
+                          Remove
+                        </Button>
+                      </div>
+                    ) : (
+                      <div
+                        onClick={() => qrLogoInputRef.current?.click()}
+                        className="border-2 border-dashed border-border/80 hover:border-primary/50 hover:bg-primary/5 cursor-pointer rounded-xl p-6 text-center space-y-2 transition-all"
+                      >
+                        <div className="w-10 h-10 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+                          <UploadCloud className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold">Click to upload brand logo or icon</p>
+                          <p className="text-[11px] text-muted-foreground">PNG, JPG, SVG, WebP supported</p>
+                        </div>
+                      </div>
+                    )}
                   </TabsContent>
                 </Tabs>
 
-                {/* Design & Colors Customization */}
-                <div className="space-y-4 pt-2 border-t border-border/60">
+                {/* Color & Quality Styling */}
+                <div className="space-y-4 pt-4 border-t border-border/60">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Palette className="w-3.5 h-3.5" />
-                    Color & Design Styling
+                    <Palette className="w-3.5 h-3.5 text-primary" />
+                    Customize Appearance
                   </h4>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {/* Foreground Color */}
                     <div className="space-y-2">
-                      <Label className="text-xs font-semibold">Foreground / QR Pattern</Label>
+                      <Label className="text-xs font-semibold">QR Code Color</Label>
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1.5 flex-1">
                           {[
-                            { color: '#6246EA', name: 'Brand Purple' },
+                            { color: '#6246EA', name: 'Purple' },
                             { color: '#000000', name: 'Black' },
-                            { color: '#0284c7', name: 'Sky' },
-                            { color: '#059669', name: 'Emerald' },
-                            { color: '#e11d48', name: 'Rose' },
+                            { color: '#0284c7', name: 'Blue' },
+                            { color: '#059669', name: 'Green' },
+                            { color: '#e11d48', name: 'Red' },
                           ].map(item => (
                             <button
                               key={item.color}
                               type="button"
                               onClick={() => setQrColor(item.color)}
                               className={cn(
-                                'w-7 h-7 rounded-lg border flex items-center justify-center transition-transform hover:scale-110',
+                                'w-7 h-7 rounded-lg border flex items-center justify-center transition-transform hover:scale-110 shadow-sm',
                                 qrColor.toLowerCase() === item.color.toLowerCase() ? 'ring-2 ring-primary ring-offset-2' : ''
                               )}
                               style={{ backgroundColor: item.color }}
@@ -2030,24 +2042,24 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1.5 flex-1">
                           {[
-                            { color: '#FFFFFF', name: 'White', label: 'bg-white text-black' },
-                            { color: '#F8FAFC', name: 'Slate', label: 'bg-slate-100 text-black' },
-                            { color: '#0F172A', name: 'Dark', label: 'bg-slate-900 text-white' },
+                            { color: '#FFFFFF', name: 'White', bg: 'bg-white text-black' },
+                            { color: '#F8FAFC', name: 'Slate', bg: 'bg-slate-100 text-black' },
+                            { color: '#19191c', name: 'Dark', bg: 'bg-[#19191c] text-white' },
                           ].map(item => (
                             <button
                               key={item.color}
                               type="button"
                               onClick={() => setQrBgColor(item.color)}
                               className={cn(
-                                'w-7 h-7 rounded-lg border flex items-center justify-center transition-transform hover:scale-110',
-                                item.label,
+                                'w-7 h-7 rounded-lg border flex items-center justify-center transition-transform hover:scale-110 shadow-sm',
+                                item.bg,
                                 qrBgColor.toLowerCase() === item.color.toLowerCase() ? 'ring-2 ring-primary ring-offset-2' : ''
                               )}
                               style={{ backgroundColor: item.color }}
                               title={item.name}
                             >
                               {qrBgColor.toLowerCase() === item.color.toLowerCase() && (
-                                <Check className={cn('w-3.5 h-3.5', item.color === '#0F172A' ? 'text-white' : 'text-black')} />
+                                <Check className={cn('w-3.5 h-3.5', item.color === '#19191c' ? 'text-white' : 'text-black')} />
                               )}
                             </button>
                           ))}
@@ -2063,60 +2075,43 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     </div>
                   </div>
 
-                  {/* Resolution & Error Correction */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Image Quality / Resolution</Label>
-                      <select
-                        value={qrResolution}
-                        onChange={e => setQrResolution(Number(e.target.value))}
-                        className="w-full h-10 px-3 text-xs rounded-lg border border-input bg-background font-medium"
-                      >
-                        <option value={512}>Standard (512 × 512 px)</option>
-                        <option value={1024}>High Definition (1024 × 1024 px) - Recommended</option>
-                        <option value={2048}>Ultra 4K Print (2048 × 2048 px)</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-semibold">Error Correction Level</Label>
-                      <select
-                        value={qrErrorCorrection}
-                        onChange={e => setQrErrorCorrection(e.target.value as any)}
-                        disabled={Boolean(qrLogoDataUrl)}
-                        className="w-full h-10 px-3 text-xs rounded-lg border border-input bg-background font-medium disabled:opacity-70"
-                      >
-                        <option value="L">Level L (7% recovery - Smallest size)</option>
-                        <option value="M">Level M (15% recovery - Standard)</option>
-                        <option value="Q">Level Q (25% recovery - High durability)</option>
-                        <option value="H">Level H (30% recovery - Max resilience & logos)</option>
-                      </select>
-                    </div>
+                  {/* Resolution & Quality */}
+                  <div className="space-y-1.5 pt-1">
+                    <Label className="text-xs font-semibold">Image Resolution</Label>
+                    <select
+                      value={qrResolution}
+                      onChange={e => setQrResolution(Number(e.target.value))}
+                      className="w-full h-11 px-3 text-xs rounded-xl border border-input bg-background font-medium"
+                    >
+                      <option value={512}>Standard (512 × 512 px) - Fast & Small</option>
+                      <option value={1024}>High Definition (1024 × 1024 px) - Recommended</option>
+                      <option value={2048}>Ultra 4K Print (2048 × 2048 px) - Crystal Clear</option>
+                    </select>
                   </div>
                 </div>
 
-                {/* Big Primary Action Button */}
+                {/* Primary Action Button */}
                 <Button
                   size="lg"
                   onClick={handleGenerateQrCode}
-                  className="w-full gap-2 font-bold shadow-md bg-gradient-to-r from-primary to-primary/90 text-primary-foreground min-h-[48px] rounded-xl text-sm"
+                  className="w-full gap-2 font-bold shadow-md bg-emerald-600 hover:bg-emerald-700 text-white min-h-[48px] rounded-xl text-sm transition-all"
                 >
-                  <QrCode className="w-5 h-5" />
+                  <Download className="w-5 h-5" />
                   Generate & Download QR Code 📥
                 </Button>
-                {error && <p className="text-destructive text-xs mt-1 text-center font-medium">{error}</p>}
+                {error && <p className="text-destructive text-xs text-center font-medium">{error}</p>}
               </CardContent>
             </Card>
           </div>
 
-          {/* RIGHT COLUMN: LIVE INTERACTIVE PREVIEW (5 Cols) */}
+          {/* RIGHT COLUMN: LIVE PREVIEW (5 Cols) */}
           <div className="lg:col-span-5 space-y-4">
-            <Card className="border-border/80 shadow-md overflow-hidden bg-gradient-to-b from-card to-muted/20">
+            <Card className="border-border/80 shadow-md overflow-hidden bg-card">
               <CardContent className="p-6 text-center space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-border/60">
                   <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Instant Live Preview
+                    Live Preview
                   </span>
                   <Badge variant="outline" className="text-[10px] font-mono">
                     {qrResolution} × {qrResolution}px
@@ -2124,16 +2119,16 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </div>
 
                 {/* QR Display Area */}
-                <div className="relative p-6 rounded-2xl bg-muted/40 border border-border/80 flex items-center justify-center min-h-[280px]">
+                <div className="relative p-6 rounded-2xl bg-muted/30 border border-border/80 flex items-center justify-center min-h-[260px]">
                   {qrLivePreview ? (
                     <div
-                      className="p-3 rounded-2xl shadow-lg border transition-all duration-300"
+                      className="p-3.5 rounded-2xl shadow-md border transition-all duration-300"
                       style={{ backgroundColor: qrBgColor === 'transparent' ? '#FFFFFF' : qrBgColor }}
                     >
                       <img
                         src={qrLivePreview}
                         alt="QR Code Live Preview"
-                        className="w-56 h-56 object-contain rounded-lg"
+                        className="w-52 h-52 object-contain rounded-lg"
                       />
                     </div>
                   ) : (
@@ -2144,15 +2139,17 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                   )}
 
                   {qrIsPreviewLoading && (
-                    <div className="absolute inset-0 bg-background/40 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
+                    <div className="absolute inset-0 bg-background/50 backdrop-blur-[1px] rounded-2xl flex items-center justify-center">
                       <Loader2 className="w-6 h-6 animate-spin text-primary" />
                     </div>
                   )}
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-3">
                   <p className="text-xs text-muted-foreground font-medium">
-                    ⚡ Instant Scannable with iPhone & Android camera apps
+                    {qrUrl || qrText || qrUploadedFile
+                      ? '✓ Scannable with any Android or iPhone camera'
+                      : 'Enter a link or text above to customize'}
                   </p>
 
                   <Button
@@ -2161,19 +2158,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     className="w-full gap-2 h-11 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md rounded-xl"
                   >
                     <Download className="w-4 h-4" />
-                    Download High-Res PNG
-                  </Button>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    asChild
-                    className="w-full text-xs text-muted-foreground hover:text-foreground gap-1.5"
-                  >
-                    <Link href="/verify">
-                      <Camera className="w-3.5 h-3.5 text-primary" />
-                      Test Scan with Built-in QR Scanner
-                    </Link>
+                    Download PNG Image
                   </Button>
                 </div>
               </CardContent>
@@ -2185,7 +2170,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <div className="text-xs space-y-1 text-muted-foreground">
                 <p className="font-semibold text-foreground">100% In-Browser Privacy</p>
                 <p>
-                  Your links, text, and images are rendered directly inside your device memory. Zero telemetry, zero cloud tracking, zero server uploads.
+                  Rendered directly inside your device memory. Zero telemetry, zero cloud tracking, zero server uploads.
                 </p>
               </div>
             </div>
