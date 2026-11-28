@@ -133,8 +133,8 @@ export function HomeClient() {
 
       <main className="min-h-screen">
         {/* HERO SECTION */}
-        <section className="relative overflow-hidden pt-12 pb-16 md:pt-20 md:pb-24 border-b border-border/40 bg-gradient-to-b from-background via-muted/20 to-background">
-          <div className="container mx-auto px-4 md:px-6 max-w-5xl text-center space-y-6">
+        <section className="relative overflow-hidden pt-8 pb-6 md:pt-14 md:pb-8 border-b border-border/40 bg-gradient-to-b from-background via-muted/20 to-background">
+          <div className="container mx-auto px-4 md:px-6 max-w-5xl text-center space-y-4 sm:space-y-6">
             {/* Top Badge */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary text-xs sm:text-sm font-semibold tracking-wide shadow-sm">
               <Sparkles className="w-3.5 h-3.5" />
@@ -156,7 +156,7 @@ export function HomeClient() {
             </p>
 
             {/* UNIVERSAL QUICK-DROP BOX */}
-            <div className="max-w-xl mx-auto mt-8">
+            <div className="max-w-xl mx-auto mt-5 sm:mt-6">
               {!droppedFile ? (
                 <div
                   onDragOver={e => {
@@ -275,9 +275,9 @@ export function HomeClient() {
         <Adsense />
 
         {/* TOOLS DIRECTORY SECTION */}
-        <section id="tools-section" className="container mx-auto py-12 px-4 md:px-6 max-w-7xl scroll-mt-20">
+        <section id="tools-section" className="container mx-auto pt-6 pb-12 px-4 md:px-6 max-w-7xl scroll-mt-20">
           {/* Category Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 no-scrollbar">
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-5 sm:mb-6 no-scrollbar">
             {categories.map(cat => (
               <Button
                 key={cat.id}
