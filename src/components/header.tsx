@@ -73,12 +73,6 @@ export function Header({ onSearchChange }: HeaderProps) {
               Compress PDF
             </Link>
             <Link
-              href="/resize-image"
-              className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
-            >
-              Resize Image
-            </Link>
-            <Link
               href="/edit-pdf"
               className="px-3 py-1.5 rounded-lg text-foreground/70 hover:text-foreground hover:bg-muted/60 transition-colors"
             >
@@ -301,13 +295,6 @@ export function Header({ onSearchChange }: HeaderProps) {
               className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
             >
               Compress PDF
-            </Link>
-            <Link
-              href="/resize-image"
-              onClick={() => setMobileMenuOpen(false)}
-              className="p-2.5 rounded-lg border bg-card text-xs font-medium flex items-center gap-2"
-            >
-              Resize Image
             </Link>
             <Link
               href="/edit-pdf"
