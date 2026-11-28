@@ -1,16 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import {
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  GoogleAuthProvider,
-} from 'firebase/auth';
-import { useAuth } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -19,142 +9,42 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { useToast } from '@/hooks/use-toast';
-
-const loginSchema = z.object({
-  email: z.string().email({ message: 'Invalid email address' }),
-  password: z.string().min(1, { message: 'Password is required' }),
-});
-
-type LoginFormValues = z.infer<typeof loginSchema>;
+import { BrandLogo } from '@/components/brand-logo';
+import { CheckCircle2, ArrowRight, ShieldCheck, Zap } from 'lucide-react';
 
 export default function LoginPage() {
-  const auth = useAuth();
-  const router = useRouter();
-  const { toast } = useToast();
-
-  const form = useForm<LoginFormValues>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-    },
-  });
-
-  const onSubmit = async (data: LoginFormValues) => {
-    try {
-      await signInWithEmailAndPassword(auth, data.email, data.password);
-      toast({
-        title: 'Login Successful',
-        description: "You've been successfully logged in.",
-      });
-      router.push('/profile');
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Login Failed',
-        description: error.message,
-      });
-    }
-  };
-  
-  const handleGoogleSignIn = async () => {
-    const provider = new GoogleAuthProvider();
-    try {
-      await signInWithPopup(auth, provider);
-      toast({
-        title: 'Login Successful',
-        description: 'You have successfully signed in with Google.',
-      });
-      router.push('/profile');
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Google Sign-In Failed',
-        description: error.message,
-      });
-    }
-  };
-
   return (
-    <div className="flex items-center justify-center min-h-[calc(100vh-150px)] py-12 px-4">
-      <Card className="mx-auto max-w-sm w-full">
-        <CardHeader>
-          <CardTitle className="text-2xl">Login</CardTitle>
-          <CardDescription>
-            Enter your email below to login to your account
+    <div className="flex items-center justify-center min-h-[calc(100vh-200px)] py-12 px-4">
+      <Card className="mx-auto max-w-md w-full border-border/80 shadow-lg text-center p-6 space-y-4">
+        <div className="flex justify-center mb-2">
+          <BrandLogo size={48} className="w-12 h-12 shadow-md shadow-primary/20" />
+        </div>
+        <CardHeader className="p-0 space-y-1">
+          <CardTitle className="text-2xl font-bold font-headline">No Login Needed!</CardTitle>
+          <CardDescription className="text-sm text-muted-foreground">
+            SmoothConvert is 100% free and open for everyone. You do not need to create an account or sign in to use any of our tools.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem className="grid gap-2">
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="email"
-                        placeholder="m@example.com"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem className="grid gap-2">
-                    <div className="flex items-center">
-                      <FormLabel>Password</FormLabel>
-                      <Link
-                        href="#"
-                        className="ml-auto inline-block text-sm underline"
-                      >
-                        Forgot your password?
-                      </Link>
-                    </div>
-                    <FormControl>
-                      <Input type="password" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full">
-                Login
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                type="button"
-                onClick={handleGoogleSignIn}
-              >
-                Login with Google
-              </Button>
-            </form>
-          </Form>
-          <div className="mt-4 text-center text-sm">
-            Don&apos;t have an account?{' '}
-            <Link href="/signup" className="underline">
-              Sign up
-            </Link>
+        <CardContent className="p-0 space-y-4">
+          <div className="p-4 rounded-xl bg-muted/40 text-left text-xs space-y-2.5 text-muted-foreground border border-border/50">
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>All 31 conversion and PDF tools are completely free</span>
+            </div>
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>100% private in-browser client-side processing</span>
+            </div>
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <Zap className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>Instant conversions with zero waiting queues</span>
+            </div>
           </div>
+          <Button asChild size="lg" className="w-full gap-2">
+            <Link href="/">
+              Explore All Tools <ArrowRight className="w-4 h-4" />
+            </Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

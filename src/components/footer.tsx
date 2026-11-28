@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Github, Twitter as XIcon, Sparkles } from 'lucide-react';
+import { BrandLogo } from '@/components/brand-logo';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -8,10 +8,8 @@ export function Footer() {
       <div className="container mx-auto px-4 md:px-6 py-12">
         <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
           <div className="lg:col-span-1 space-y-4">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary to-indigo-500 flex items-center justify-center text-white shadow-sm">
-                <Sparkles className="w-4 h-4" />
-              </div>
+            <Link href="/" className="flex items-center gap-2.5 group">
+              <BrandLogo size={32} className="w-8 h-8 group-hover:scale-105 transition-transform" />
               <span className="font-extrabold text-xl tracking-tight">
                 <span>Smooth</span>
                 <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
@@ -22,14 +20,6 @@ export function Footer() {
             <p className="text-xs text-muted-foreground leading-relaxed">
               Your free, private, and all-in-one in-browser file studio. Rebuild, convert, organize, and compress PDFs and images with zero server uploads.
             </p>
-            <div className="flex space-x-3 pt-1">
-              <Link href="https://github.com" target="_blank" rel="noreferrer" aria-label="GitHub" className="text-muted-foreground hover:text-foreground">
-                <Github className="h-4 w-4" />
-              </Link>
-              <Link href="https://twitter.com" target="_blank" rel="noreferrer" aria-label="Twitter" className="text-muted-foreground hover:text-foreground">
-                <XIcon className="h-4 w-4" />
-              </Link>
-            </div>
           </div>
 
           <div>

@@ -1,17 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import {
-  createUserWithEmailAndPassword,
-  signInWithPopup,
-  GoogleAuthProvider,
-} from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { useAuth, useFirestore } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -20,190 +9,42 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { useToast } from '@/hooks/use-toast';
-
-const signupSchema = z.object({
-  firstName: z.string().min(1, { message: 'First name is required' }),
-  lastName: z.string().min(1, { message: 'Last name is required' }),
-  email: z.string().email({ message: 'Invalid email address' }),
-  password: z.string().min(6, { message: 'Password must be at least 6 characters' }),
-});
-
-type SignupFormValues = z.infer<typeof signupSchema>;
+import { BrandLogo } from '@/components/brand-logo';
+import { CheckCircle2, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 
 export default function SignupPage() {
-  const auth = useAuth();
-  const firestore = useFirestore();
-  const router = useRouter();
-  const { toast } = useToast();
-
-  const form = useForm<SignupFormValues>({
-    resolver: zodResolver(signupSchema),
-    defaultValues: {
-      firstName: '',
-      lastName: '',
-      email: '',
-      password: '',
-    },
-  });
-
-  const onSubmit = async (data: SignupFormValues) => {
-    try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
-        data.email,
-        data.password
-      );
-      const user = userCredential.user;
-
-      await setDoc(doc(firestore, 'users', user.uid), {
-        id: user.uid,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: user.email,
-      });
-
-      toast({
-        title: 'Account Created',
-        description: "You've been successfully signed up.",
-      });
-      router.push('/profile');
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Sign Up Failed',
-        description: error.message,
-      });
-    }
-  };
-  
-  const handleGoogleSignIn = async () => {
-    const provider = new GoogleAuthProvider();
-    try {
-      const result = await signInWithPopup(auth, provider);
-      const user = result.user;
-      
-      const [firstName, lastName] = user.displayName?.split(' ') || ['', ''];
-
-      await setDoc(doc(firestore, 'users', user.uid), {
-        id: user.uid,
-        firstName: firstName,
-        lastName: lastName,
-        email: user.email,
-      }, { merge: true });
-
-      toast({
-        title: 'Sign Up Successful',
-        description: 'You have successfully signed up with Google.',
-      });
-      router.push('/profile');
-    } catch (error: any) {
-      toast({
-        variant: 'destructive',
-        title: 'Google Sign-Up Failed',
-        description: error.message,
-      });
-    }
-  };
-
   return (
-    <div className="flex items-center justify-center min-h-[calc(100vh-150px)] py-12 px-4">
-      <Card className="mx-auto max-w-sm w-full">
-        <CardHeader>
-          <CardTitle className="text-xl">Sign Up</CardTitle>
-          <CardDescription>
-            Enter your information to create an account
+    <div className="flex items-center justify-center min-h-[calc(100vh-200px)] py-12 px-4">
+      <Card className="mx-auto max-w-md w-full border-border/80 shadow-lg text-center p-6 space-y-4">
+        <div className="flex justify-center mb-2">
+          <BrandLogo size={48} className="w-12 h-12 shadow-md shadow-primary/20" />
+        </div>
+        <CardHeader className="p-0 space-y-1">
+          <CardTitle className="text-2xl font-bold font-headline">Zero Signup Required</CardTitle>
+          <CardDescription className="text-sm text-muted-foreground">
+            Enjoy full, unrestricted access to all file manipulation and conversion tools right now without registration.
           </CardDescription>
         </CardHeader>
-        <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-4">
-              <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="firstName"
-                  render={({ field }) => (
-                    <FormItem className="grid gap-2">
-                      <FormLabel>First name</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Max" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="lastName"
-                  render={({ field }) => (
-                    <FormItem className="grid gap-2">
-                      <FormLabel>Last name</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Robinson" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-              <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                  <FormItem className="grid gap-2">
-                    <FormLabel>Email</FormLabel>
-                    <FormControl>
-                      <Input
-                        type="email"
-                        placeholder="m@example.com"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="password"
-                render={({ field }) => (
-                  <FormItem className="grid gap-2">
-                    <FormLabel>Password</FormLabel>
-                    <FormControl>
-                      <Input type="password" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="w-full">
-                Create an account
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                type="button"
-                onClick={handleGoogleSignIn}
-              >
-                Sign up with Google
-              </Button>
-            </form>
-          </Form>
-          <div className="mt-4 text-center text-sm">
-            Already have an account?{' '}
-            <Link href="/login" className="underline">
-              Login
-            </Link>
+        <CardContent className="p-0 space-y-4">
+          <div className="p-4 rounded-xl bg-muted/40 text-left text-xs space-y-2.5 text-muted-foreground border border-border/50">
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>No email, password, or verification needed</span>
+            </div>
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>Zero telemetry and zero data retention</span>
+            </div>
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>Unlimited conversions directly on your device</span>
+            </div>
           </div>
+          <Button asChild size="lg" className="w-full gap-2">
+            <Link href="/">
+              Start Converting Now <ArrowRight className="w-4 h-4" />
+            </Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

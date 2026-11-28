@@ -1,11 +1,7 @@
 'use client';
 
-import { useUser, useFirestore, useMemoFirebase } from '@/firebase';
-import { doc } from 'firebase/firestore';
-import { useDoc } from '@/firebase/firestore/use-doc';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft } from 'lucide-react';
 import {
   Card,
   CardContent,
@@ -13,100 +9,42 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLogo } from '@/components/brand-logo';
+import { ArrowRight, ShieldCheck, Lock, Sparkles } from 'lucide-react';
 
 export default function ProfilePage() {
-  const { user, isUserLoading } = useUser();
-
-  const firestore = useFirestore();
-  const userDocRef = useMemoFirebase(
-    () => (user ? doc(firestore, 'users', user.uid) : null),
-    [user, firestore]
-  );
-  
-  const { data: userData, isLoading: isUserDataLoading } = useDoc(userDocRef);
-
-  const getInitials = (firstName?: string, lastName?: string) => {
-    const firstInitial = firstName ? firstName.charAt(0) : '';
-    const lastInitial = lastName ? lastName.charAt(0) : '';
-    return `${firstInitial}${lastInitial}`.toUpperCase();
-  };
-
-  if (isUserLoading || isUserDataLoading) {
-    return (
-      <div className="container mx-auto py-12 px-4 md:px-6">
-        <div className="flex flex-col items-center space-y-4">
-          <Skeleton className="h-24 w-24 rounded-full" />
-          <div className="space-y-2 text-center">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-5 w-64" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (!user || !userData) {
-    return (
-      <div className="container mx-auto py-12 px-4 md:px-6">
-        <p>You must be logged in to view this page.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="container mx-auto py-12 px-4 md:px-6">
-      <div className="relative mb-8">
-        <Button asChild variant="outline" className="absolute -top-4 left-0">
-          <Link href="/">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Home
-          </Link>
-        </Button>
-      </div>
-      <Card className="max-w-2xl mx-auto mt-8">
-        <CardHeader>
-          <div className="flex items-center space-x-4">
-            <Avatar className="h-24 w-24">
-              <AvatarImage src={user.photoURL ?? ''} />
-              <AvatarFallback className="text-3xl">
-                {getInitials(userData.firstName, userData.lastName)}
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <CardTitle className="text-3xl">
-                {userData.firstName} {userData.lastName}
-              </CardTitle>
-              <CardDescription>{user.email}</CardDescription>
-            </div>
-          </div>
+    <div className="container mx-auto py-12 px-4 md:px-6 max-w-xl">
+      <Card className="border-border/80 shadow-lg text-center p-6 space-y-4">
+        <div className="flex justify-center mb-2">
+          <BrandLogo size={48} className="w-12 h-12 shadow-md shadow-primary/20" />
+        </div>
+        <CardHeader className="p-0 space-y-1">
+          <CardTitle className="text-2xl font-bold font-headline">Private In-Browser Session</CardTitle>
+          <CardDescription className="text-sm text-muted-foreground">
+            SmoothConvert is built from the ground up for total privacy without accounts or cloud storage profiles.
+          </CardDescription>
         </CardHeader>
-        <CardContent>
-          <div className="grid gap-4">
-            <div className="grid gap-1">
-              <h3 className="font-semibold">User ID</h3>
-              <p className="text-sm text-muted-foreground">{user.uid}</p>
+        <CardContent className="p-0 space-y-4">
+          <div className="p-4 rounded-xl bg-muted/40 text-left text-xs space-y-2.5 text-muted-foreground border border-border/50">
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>Files stay strictly on your local device</span>
             </div>
-            <div className="grid gap-1">
-              <h3 className="font-semibold">Email Verified</h3>
-              <p className="text-sm text-muted-foreground">
-                {user.emailVerified ? 'Yes' : 'No'}
-              </p>
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <Lock className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>Zero server uploads or tracking cookies</span>
             </div>
-            <div className="grid gap-1">
-              <h3 className="font-semibold">Account Created</h3>
-              <p className="text-sm text-muted-foreground">
-                {new Date(user.metadata.creationTime!).toLocaleDateString()}
-              </p>
-            </div>
-             <div className="grid gap-1">
-              <h3 className="font-semibold">Last Sign In</h3>
-              <p className="text-sm text-muted-foreground">
-                {new Date(user.metadata.lastSignInTime!).toLocaleString()}
-              </p>
+            <div className="flex items-center gap-2 text-foreground font-medium">
+              <Sparkles className="w-4 h-4 text-emerald-500 shrink-0" />
+              <span>Session memory is wiped as soon as you close the tab</span>
             </div>
           </div>
+          <Button asChild size="lg" className="w-full gap-2">
+            <Link href="/">
+              Go to Home Studio <ArrowRight className="w-4 h-4" />
+            </Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

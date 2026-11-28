@@ -11,7 +11,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { tools, iconMap } from '@/lib/tools';
-import { ChevronDown, Search, Menu, X, Sparkles, ShieldCheck } from 'lucide-react';
+import { ChevronDown, Search, Menu, X, ShieldCheck } from 'lucide-react';
+import { BrandLogo } from '@/components/brand-logo';
 import { Input } from './ui/input';
 import { ThemeToggle } from './theme-toggle';
 import { Badge } from './ui/badge';
@@ -41,10 +42,8 @@ export function Header({ onSearchChange }: HeaderProps) {
       <div className="container flex h-16 items-center justify-between gap-4">
         {/* Brand Logo */}
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-primary to-indigo-500 flex items-center justify-center text-white shadow-md shadow-primary/20 group-hover:scale-105 transition-transform">
-              <Sparkles className="w-5 h-5" />
-            </div>
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <BrandLogo size={36} className="w-9 h-9 group-hover:scale-105 transition-transform shadow-md shadow-primary/25" />
             <span className="font-extrabold text-xl tracking-tight">
               <span>Smooth</span>
               <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
