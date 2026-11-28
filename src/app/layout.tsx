@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cn } from '@/lib/utils';
 import { Footer } from '@/components/footer';
+import { MobileNav } from '@/components/mobile-nav';
 import { Toaster } from '@/components/ui/toaster';
 import { FirebaseClientProvider } from '@/firebase';
 import './globals.css';
@@ -155,6 +156,13 @@ export default function RootLayout({
             `,
           }}
         />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="SmoothConvert" />
+        <meta name="theme-color" content="#4f46e5" />
+        <link rel="manifest" href="/manifest.json" />
         <meta name="google-adsense-account" content="ca-pub-9257577871235579" />
         <meta name="google-site-verification" content="dEpx0RjYdnIy8LOYYh55puh4VXF03qoQX5GzUcY2wSA" />
         <script
@@ -165,10 +173,11 @@ export default function RootLayout({
       </head>
       <body className={cn('min-h-dvh bg-background font-body antialiased')}>
         <FirebaseClientProvider>
-          <div className="relative flex min-h-dvh flex-col">
+          <div className="relative flex min-h-dvh flex-col pb-16 lg:pb-0">
             <main className="flex-1">{children}</main>
             <Footer />
           </div>
+          <MobileNav />
           <Toaster />
         </FirebaseClientProvider>
       </body>

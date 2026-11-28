@@ -1,0 +1,24 @@
+{
+  "name": "SmoothConvert - Free Online File Studio",
+  "short_name": "SmoothConvert",
+  "description": "Convert, merge, split, and compress PDFs and images on your phone with zero server uploads.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

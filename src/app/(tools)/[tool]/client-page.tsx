@@ -41,6 +41,8 @@ import {
   Scaling,
   Maximize2,
   ExternalLink,
+  Share2,
+  Smartphone,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -429,12 +431,54 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
   };
 
-  // Safe programmatic downloader (Native File Save Picker + Anchor Fallback)
+  // Safe programmatic downloader (Mobile-Optimized + Native File Save Picker + Anchor Fallback)
   const triggerDownload = async (downloadUrl: string, filename: string) => {
     if (!downloadUrl) return;
 
-    // 1. Try modern File System Access API (Native OS Save Dialog)
-    // Avoids browser HTTP "Insecure download blocked" warnings because the user explicitly confirms the save
+    const isMobile =
+      typeof navigator !== 'undefined' &&
+      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+    // 1. MOBILE OPTIMIZED DOWNLOAD (Chrome Android & iOS)
+    // Converts blob to application/octet-stream to ensure Android Chrome routes directly to Download manager
+    if (isMobile) {
+      try {
+        const res = await fetch(downloadUrl);
+        const originalBlob = await res.blob();
+        const octetBlob = new Blob([originalBlob], { type: 'application/octet-stream' });
+        const octetUrl = URL.createObjectURL(octetBlob);
+
+        const a = document.createElement('a');
+        a.href = octetUrl;
+        a.download = filename;
+        a.setAttribute('download', filename);
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+
+        setTimeout(() => {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(octetUrl);
+        }, 2000);
+
+        toast({
+          title: '📥 Downloading to Phone...',
+          description: `Check your phone's notification bar or Chrome Downloads folder (${filename}).`,
+        });
+        return;
+      } catch {
+        const a = document.createElement('a');
+        a.href = downloadUrl;
+        a.download = filename;
+        a.setAttribute('download', filename);
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => document.body.removeChild(a), 500);
+        return;
+      }
+    }
+
+    // 2. Desktop: Try modern File System Access API (Native OS Save Dialog)
     if (typeof window !== 'undefined' && 'showSaveFilePicker' in window) {
       try {
         const ext = filename.split('.').pop()?.toLowerCase() || 'pdf';
@@ -474,13 +518,12 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         return;
       } catch (err: any) {
         if (err.name === 'AbortError') {
-          // User deliberately cancelled file picker
           return;
         }
       }
     }
 
-    // 2. Direct Anchor Click Fallback
+    // 3. Direct Anchor Click Fallback for Desktop
     const a = document.createElement('a');
     a.href = downloadUrl;
     a.download = filename;
@@ -490,6 +533,31 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     setTimeout(() => {
       document.body.removeChild(a);
     }, 200);
+  };
+
+  // Web Share API (Phone "Save to Files" / Share sheet)
+  const handleShareToDevice = async (downloadUrl: string, filename: string) => {
+    try {
+      const res = await fetch(downloadUrl);
+      const blob = await res.blob();
+      const ext = filename.split('.').pop()?.toLowerCase() || 'pdf';
+      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+
+      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: filename,
+          text: `Converted with SmoothConvert: ${filename}`,
+        });
+        toast({ title: 'Shared successfully!' });
+      } else {
+        triggerDownload(downloadUrl, filename);
+      }
+    } catch (err: any) {
+      if (err.name !== 'AbortError') {
+        triggerDownload(downloadUrl, filename);
+      }
+    }
   };
 
   // MAIN CONVERSION HANDLER
@@ -2815,29 +2883,42 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             </div>
           )}
 
-          {/* Primary Action Buttons (DIRECT DOWNLOAD vs ZIP) */}
-          <div className="flex flex-wrap gap-3 justify-center pt-2">
-            {/* Direct File Download Button (Native OS Save Picker + Fallback) */}
+          {/* Primary Action Buttons (DIRECT DOWNLOAD vs ZIP vs SHARE) */}
+          <div className="flex flex-col sm:flex-row flex-wrap gap-3 justify-center pt-2">
+            {/* Direct File Download Button (Optimized for Phone Chrome & Desktop) */}
             <Button
               size="lg"
               onClick={() => triggerDownload(result?.directDownloadUrl || result?.url || '', result?.directDownloadName || result?.name || 'converted-file')}
-              className="px-6 shadow-md hover:shadow-lg font-semibold gap-2"
+              className="w-full sm:w-auto px-6 shadow-md hover:shadow-lg font-semibold gap-2 bg-primary text-primary-foreground min-h-[48px]"
             >
-              <Download className="w-5 h-5" />
-              Download {result?.directDownloadName || result?.name}
+              <Download className="w-5 h-5 shrink-0" />
+              <span>Download {result?.directDownloadName || result?.name}</span>
             </Button>
 
-            {/* Open in Browser / Preview in New Tab (Bypasses all download blocks) */}
+            {/* Share / Save to Phone (Native Share Sheet for Android & iPhone) */}
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              onClick={() => handleShareToDevice(result?.directDownloadUrl || result?.url || '', result?.directDownloadName || result?.name || 'converted-file')}
+              className="w-full sm:w-auto font-semibold gap-2 border-primary/40 text-primary hover:bg-primary/10 min-h-[48px]"
+              title="Save to Phone / Share with any App"
+            >
+              <Share2 className="w-5 h-5 shrink-0" />
+              <span>Save / Share to Phone</span>
+            </Button>
+
+            {/* Open in Browser / Preview in New Tab */}
             <Button
               type="button"
               size="lg"
               variant="outline"
               onClick={() => window.open(result?.directDownloadUrl || result?.url, '_blank')}
-              className="font-semibold gap-2"
+              className="w-full sm:w-auto font-semibold gap-2 min-h-[48px]"
               title="Open document in a new tab"
             >
-              <ExternalLink className="w-4 h-4" />
-              Open in Browser
+              <ExternalLink className="w-4 h-4 shrink-0" />
+              <span>Open in Browser</span>
             </Button>
 
             {/* Optional ZIP Download Button if multi-file */}
@@ -2846,26 +2927,27 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 size="lg"
                 variant="secondary"
                 onClick={() => triggerDownload(result.zipUrl!, result.zipName || 'archive.zip')}
-                className="font-semibold gap-2"
+                className="w-full sm:w-auto font-semibold gap-2 min-h-[48px]"
               >
-                <FileArchive className="w-5 h-5" />
-                Download as ZIP
+                <FileArchive className="w-5 h-5 shrink-0" />
+                <span>Download as ZIP</span>
               </Button>
             )}
 
-            <Button variant="ghost" size="lg" onClick={reset} className="gap-2">
-              <RotateCcw className="w-4 h-4" />
-              Convert Another
+            <Button variant="ghost" size="lg" onClick={reset} className="w-full sm:w-auto gap-2 min-h-[48px]">
+              <RotateCcw className="w-4 h-4 shrink-0" />
+              <span>Convert Another</span>
             </Button>
           </div>
 
-          {/* Browser Download Notice / Helper */}
-          <div className="max-w-md mx-auto p-3 rounded-xl bg-muted/40 border border-border/60 text-xs text-muted-foreground space-y-1">
-            <p className="font-medium text-foreground flex items-center justify-center gap-1.5">
-              <span>🔒 100% Client-Side Safe File</span>
+          {/* Phone & Browser Download Helper Card */}
+          <div className="max-w-lg mx-auto p-3.5 rounded-xl bg-muted/40 border border-border/60 text-xs text-muted-foreground space-y-1.5">
+            <p className="font-semibold text-foreground flex items-center justify-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-primary" />
+              <span>Mobile & Desktop Download Guide</span>
             </p>
-            <p>
-              If Chrome shows <em>&quot;Insecure download blocked&quot;</em> on local HTTP, click <strong>Keep</strong> &rarr; <strong>Keep anyway</strong> in Chrome&apos;s download popup, or click <strong>Open in Browser</strong> above to view and save directly.
+            <p className="text-center text-[11px] leading-relaxed">
+              <strong>On Phones (Chrome & Safari):</strong> Tapping <strong>Download</strong> saves directly into your device&apos;s <strong>Downloads</strong> folder (swipe down your notification bar or tap Chrome menu &rarr; Downloads). Tap <strong>Save / Share to Phone</strong> to save directly to Files, Drive, or WhatsApp.
             </p>
           </div>
         </CardContent>

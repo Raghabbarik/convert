@@ -275,7 +275,7 @@ export function HomeClient() {
         <Adsense />
 
         {/* TOOLS DIRECTORY SECTION */}
-        <section className="container mx-auto py-12 px-4 md:px-6 max-w-7xl">
+        <section id="tools-section" className="container mx-auto py-12 px-4 md:px-6 max-w-7xl scroll-mt-20">
           {/* Category Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 no-scrollbar">
             {categories.map(cat => (
