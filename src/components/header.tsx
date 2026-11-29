@@ -10,6 +10,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import { tools, iconMap } from '@/lib/tools';
 import { ChevronDown, Search, Menu, X, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
@@ -241,147 +248,126 @@ export function Header({ onSearchChange }: HeaderProps) {
           {/* Dark / Light Theme Toggle */}
           <ThemeToggle />
 
-          {/* Mobile Hamburger Menu Toggle */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden h-9 w-9"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle Menu"
-          >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
-        </div>
-      </div>
-
-      {/* Mobile Right-Side Sheet Drawer (Covers half/right-side of phone screen, left side dim) */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex justify-end">
-          {/* Dimmed backdrop covering the left side */}
-          <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity duration-300"
-            onClick={() => setMobileMenuOpen(false)}
-            aria-hidden="true"
-          />
-
-          {/* Right-Side Drawer occupying ~75% width on mobile, showing page on the left */}
-          <aside className="relative z-50 h-full w-[78%] max-w-[320px] bg-background border-l border-border shadow-2xl flex flex-col p-4 space-y-4 overflow-y-auto animate-in slide-in-from-right duration-300 ease-out">
-            {/* Drawer Header with Close Button */}
-            <div className="flex items-center justify-between pb-3 border-b border-border/80">
-              <div className="flex items-center gap-2">
-                <BrandLogo size={28} className="w-7 h-7 shadow-xs shadow-primary/20" />
-                <span className="font-extrabold text-base tracking-tight">
-                  Smooth<span className="text-primary">Convert</span>
-                </span>
-              </div>
+          {/* Mobile Hamburger Menu using Radix Sheet (Portals to document.body, slides from right side) */}
+          <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+            <SheetTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 rounded-full hover:bg-muted"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="Close menu"
+                className="lg:hidden h-9 w-9 text-foreground"
+                aria-label="Toggle Menu"
               >
-                <X className="h-4 w-4" />
+                <Menu className="h-5 w-5" />
               </Button>
-            </div>
+            </SheetTrigger>
+            <SheetContent side="right" className="w-[78%] max-w-[320px] p-4 flex flex-col gap-4 overflow-y-auto">
+              <SheetHeader className="text-left pb-3 border-b border-border/80 pr-6">
+                <SheetTitle className="flex items-center gap-2 text-base font-extrabold tracking-tight">
+                  <BrandLogo size={28} className="w-7 h-7 shadow-xs shadow-primary/20" />
+                  <span>
+                    Smooth<span className="text-primary">Convert</span>
+                  </span>
+                </SheetTitle>
+              </SheetHeader>
 
-            {/* Mobile Search */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="search"
-                placeholder="Search all tools..."
-                value={searchValue}
-                onChange={e => handleSearchInput(e.target.value)}
-                className="pl-9 h-10 text-xs bg-muted/60 rounded-xl"
-              />
-            </div>
+              {/* Mobile Search */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  type="search"
+                  placeholder="Search all tools..."
+                  value={searchValue}
+                  onChange={e => handleSearchInput(e.target.value)}
+                  className="pl-9 h-10 text-xs bg-muted/60 rounded-xl"
+                />
+              </div>
 
-            {/* Quick Tools Grid */}
-            <div>
-              <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wider mb-2">
-                Quick Tools
-              </p>
-              <div className="grid grid-cols-2 gap-2">
+              {/* Quick Tools Grid */}
+              <div>
+                <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wider mb-2">
+                  Quick Tools
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    href="/merge-pdf"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  >
+                    Merge PDF
+                  </Link>
+                  <Link
+                    href="/split-pdf"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  >
+                    Split PDF
+                  </Link>
+                  <Link
+                    href="/compress-pdf"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  >
+                    Compress PDF
+                  </Link>
+                  <Link
+                    href="/edit-pdf"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  >
+                    Edit PDF
+                  </Link>
+                  <Link
+                    href="/unlock-pdf"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  >
+                    Unlock PDF
+                  </Link>
+                  <Link
+                    href="/qr-converter"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  >
+                    QR Converter
+                  </Link>
+                </div>
+              </div>
+
+              {/* Popular Tools List */}
+              <div className="space-y-1 pt-2 border-t border-border/80 flex-1">
+                <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wider mb-2">
+                  Popular Tools
+                </p>
+                {tools.slice(0, 14).map(tool => (
+                  <Link
+                    key={tool.slug}
+                    href={`/${tool.slug}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-between py-2 px-2 text-xs rounded-lg hover:bg-muted/60 transition-colors"
+                  >
+                    <span className="font-medium text-foreground">{tool.name}</span>
+                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                      {tool.category}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+
+              {/* Verify Certificate Link */}
+              <div className="pt-2 border-t border-border/80">
                 <Link
-                  href="/merge-pdf"
+                  href="/verify"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
+                  className="flex items-center justify-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-xs border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors"
                 >
-                  Merge PDF
-                </Link>
-                <Link
-                  href="/split-pdf"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
-                >
-                  Split PDF
-                </Link>
-                <Link
-                  href="/compress-pdf"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
-                >
-                  Compress PDF
-                </Link>
-                <Link
-                  href="/edit-pdf"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
-                >
-                  Edit PDF
-                </Link>
-                <Link
-                  href="/unlock-pdf"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
-                >
-                  Unlock PDF
-                </Link>
-                <Link
-                  href="/qr-converter"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-2.5 rounded-xl border bg-card text-xs font-semibold flex items-center gap-2 hover:border-primary/50 transition-colors"
-                >
-                  QR Converter
+                  <ShieldCheck className="w-4 h-4" />
+                  Verify Certificate
                 </Link>
               </div>
-            </div>
-
-            {/* Popular Tools List */}
-            <div className="space-y-1 pt-2 border-t border-border/80 flex-1">
-              <p className="text-[11px] font-bold uppercase text-muted-foreground tracking-wider mb-2">
-                Popular Tools
-              </p>
-              {tools.slice(0, 12).map(tool => (
-                <Link
-                  key={tool.slug}
-                  href={`/${tool.slug}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between py-2 px-2 text-xs rounded-lg hover:bg-muted/60 transition-colors"
-                >
-                  <span className="font-medium text-foreground">{tool.name}</span>
-                  <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
-                    {tool.category}
-                  </span>
-                </Link>
-              ))}
-            </div>
-
-            {/* Verify Certificate Link */}
-            <div className="pt-2 border-t border-border/80">
-              <Link
-                href="/verify"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center gap-2 p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-xs border border-emerald-500/20 hover:bg-emerald-500/20 transition-colors"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                Verify Certificate
-              </Link>
-            </div>
-          </aside>
+            </SheetContent>
+          </Sheet>
         </div>
-      )}
+      </div>
     </header>
   );
 }
