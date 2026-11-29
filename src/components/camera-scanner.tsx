@@ -15,9 +15,11 @@ import {
   Info,
   Loader2,
   Wand2,
+  Crop,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { enhanceDocumentFile, DocumentScanFilter } from '@/lib/document-enhancer';
+import { PageCropModal } from '@/components/page-crop-modal';
 
 interface CameraScannerProps {
   onCapturePages: (images: File[]) => void;
@@ -34,6 +36,7 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
   const [rawImages, setRawImages] = useState<string[]>([]);
   const [displayImages, setDisplayImages] = useState<string[]>([]);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [isCropModalOpen, setIsCropModalOpen] = useState(false);
   const [filter, setFilter] = useState<DocumentScanFilter>('magic-color');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -247,6 +250,36 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
     setSelectedImageIndex(0);
   };
 
+  const handleApplyCrop = async (croppedDataUrl: string) => {
+    setRawImages(prev => {
+      const next = [...prev];
+      next[selectedImageIndex] = croppedDataUrl;
+      return next;
+    });
+
+    if (filter !== 'original') {
+      try {
+        setIsEnhancing(true);
+        const res = await enhanceDocumentFile(croppedDataUrl, { filter });
+        setDisplayImages(prev => {
+          const next = [...prev];
+          next[selectedImageIndex] = res.dataUrl;
+          return next;
+        });
+      } catch (err) {
+        console.error('Enhance after crop error:', err);
+      } finally {
+        setIsEnhancing(false);
+      }
+    } else {
+      setDisplayImages(prev => {
+        const next = [...prev];
+        next[selectedImageIndex] = croppedDataUrl;
+        return next;
+      });
+    }
+  };
+
   // Convert cleaned images into File objects and send to parent
   const handleFinish = async () => {
     stopCamera();
@@ -360,14 +393,25 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
             <span className="absolute bottom-2.5 left-2.5 bg-black/80 text-white text-xs font-semibold px-2.5 py-1 rounded-md backdrop-blur-sm shadow-sm">
               Page #{selectedImageIndex + 1}
             </span>
-            <button
-              type="button"
-              onClick={() => removeSnapshot(selectedImageIndex)}
-              className="absolute top-2.5 right-2.5 p-1.5 bg-destructive/90 text-white rounded-full shadow-md hover:bg-destructive transition-colors touch-manipulation"
-              title="Remove this page"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsCropModalOpen(true)}
+                className="px-2.5 py-1 bg-black/80 hover:bg-black text-white text-xs font-semibold rounded-lg shadow-md border border-white/20 backdrop-blur-sm flex items-center gap-1.5 transition-all hover:scale-105 active:scale-95 touch-manipulation"
+                title="Crop & trim page margins"
+              >
+                <Crop className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Crop Page</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => removeSnapshot(selectedImageIndex)}
+                className="p-1.5 bg-destructive/90 text-white rounded-lg shadow-md hover:bg-destructive transition-colors touch-manipulation"
+                title="Remove this page"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* REAL-TIME FILTER BUTTONS DIRECTLY UNDER THE TOP PREVIEW */}
@@ -602,6 +646,17 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
             </div>
           </div>
         </div>
+      )}
+
+      {/* Interactive Page Crop Modal */}
+      {rawImages[selectedImageIndex] && (
+        <PageCropModal
+          isOpen={isCropModalOpen}
+          imageUrl={rawImages[selectedImageIndex]}
+          pageNumber={selectedImageIndex + 1}
+          onApplyCrop={handleApplyCrop}
+          onClose={() => setIsCropModalOpen(false)}
+        />
       )}
     </div>
   );
