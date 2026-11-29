@@ -126,6 +126,7 @@ import { CameraScanner } from '@/components/camera-scanner';
 import { enhanceDocumentFile, type DocumentScanFilter } from '@/lib/document-enhancer';
 import { summarizePdf } from '@/ai/flows/pdf-summarization';
 import { getTransferredFile } from '@/lib/file-transfer-store';
+import { notifyUserTaskComplete, requestNotificationPermission, isNativeApp } from '@/lib/native-app-bridge';
 
 type ConversionState = 'idle' | 'loading-thumbnails' | 'processing' | 'success' | 'error';
 type ClientTool = Omit<Tool, 'icon'> & { iconName: string };
@@ -552,6 +553,17 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   // Helper tool slug checkers
   const isMultiFile = tool.slug === 'merge-pdf' || tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf';
   const isVisualPdfTool = ['split-pdf', 'remove-pages', 'extract-pages', 'organize-pdf', 'rotate-pdf', 'edit-pdf'].includes(tool.slug);
+
+  // Native Android permissions initialization
+  useEffect(() => {
+    const initAppPermissions = async () => {
+      const isNative = await isNativeApp();
+      if (isNative) {
+        await requestNotificationPermission();
+      }
+    };
+    initAppPermissions();
+  }, []);
 
   // Load image dimensions when an image is selected for resizing
   useEffect(() => {
@@ -1489,7 +1501,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf' || tool.slug === 'scan-to-pdf') {
         let inputFiles = files;
         if (scanEnhanceFilter !== 'original') {
-          setStatusMessage('Erasing shadows and whitening pages (Adobe Scan mode)...');
+          setStatusMessage('Erasing shadows and whitening pages (Magic Scan mode)...');
           inputFiles = await Promise.all(
             files.map(async (file, idx) => {
               setProgress(Math.round(15 + ((idx + 1) / files.length) * 35));
@@ -1944,6 +1956,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         title: 'Complete!',
         description: `${tool.name} finished successfully.`,
       });
+      notifyUserTaskComplete('File Processed! 🎉', `${tool.name} completed successfully.`);
     } catch (err: any) {
       console.error('Conversion error:', err);
       setConversionState('error');

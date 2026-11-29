@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 import { enhanceDocumentFile, DocumentScanFilter } from '@/lib/document-enhancer';
 import { PageCropModal } from '@/components/page-crop-modal';
+import { requestCameraPermission, notifyUserTaskComplete } from '@/lib/native-app-bridge';
 
 interface CameraScannerProps {
   onCapturePages: (images: File[]) => void;
@@ -56,6 +57,9 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
   const startCamera = async (mode: 'environment' | 'user' = facingMode) => {
     try {
       setCameraError(null);
+
+      // Trigger native Android runtime camera permission check/prompt
+      await requestCameraPermission();
 
       if (!isWebRtcSupported()) {
         const isHttp = typeof window !== 'undefined' && window.location.protocol === 'http:' && window.location.hostname !== 'localhost';
@@ -302,6 +306,10 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
     }
 
     onCapturePages(files);
+    notifyUserTaskComplete(
+      'Document Scanned & Enhanced!',
+      `Successfully processed ${files.length} clean document page${files.length > 1 ? 's' : ''}.`
+    );
   };
 
   useEffect(() => {
