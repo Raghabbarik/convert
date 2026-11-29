@@ -33,6 +33,7 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [rawImages, setRawImages] = useState<string[]>([]);
   const [displayImages, setDisplayImages] = useState<string[]>([]);
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [filter, setFilter] = useState<DocumentScanFilter>('magic-color');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -194,7 +195,11 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
 
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
-    setRawImages(prev => [...prev, dataUrl]);
+    setRawImages(prev => {
+      const next = [...prev, dataUrl];
+      setSelectedImageIndex(next.length - 1);
+      return next;
+    });
 
     // 100% PRIVACY: Shut down the camera hardware after snapping
     stopCamera();
@@ -219,18 +224,27 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
       newImages.push(dataUrl);
     }
 
-    setRawImages(prev => [...prev, ...newImages]);
+    setRawImages(prev => {
+      const next = [...prev, ...newImages];
+      setSelectedImageIndex(next.length - 1);
+      return next;
+    });
     setIsProcessingFiles(false);
     e.target.value = '';
   };
 
   const removeSnapshot = (index: number) => {
-    setRawImages(prev => prev.filter((_, i) => i !== index));
+    setRawImages(prev => {
+      const next = prev.filter((_, i) => i !== index);
+      setSelectedImageIndex(curr => Math.min(curr, Math.max(0, next.length - 1)));
+      return next;
+    });
   };
 
   const clearAllSnapshots = () => {
     setRawImages([]);
     setDisplayImages([]);
+    setSelectedImageIndex(0);
   };
 
   // Convert cleaned images into File objects and send to parent
@@ -296,63 +310,190 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
         onChange={handleFileSelect}
       />
 
-      {/* ADOBE SCAN-STYLE ENHANCEMENT FILTER CONTROLS */}
-      <div className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="text-xs sm:text-sm font-bold text-foreground flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-primary" />
-            Scan Filter & Shadow Removal (Adobe Style)
-          </span>
-          <span className="text-[10px] sm:text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" />
-            Pure White Paper • Shadow Erase
-          </span>
-        </div>
-
-        <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Cancels phone/hand shadows, turns dark yellow paper into pure bright #FFFFFF, and sharpens ink & handwriting.
-        </p>
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-          {[
-            { id: 'magic-color', name: '✨ Magic Clean', desc: 'Whitens paper & preserves colored ink/stamps' },
-            { id: 'black-and-white', name: '📄 B&W Notes', desc: 'Crisp black text for notes, books & homework' },
-            { id: 'shadow-removal', name: '🪄 Remove Shadows', desc: 'Flattens shadows with natural tone' },
-            { id: 'original', name: '📷 Original', desc: 'Raw camera photo' },
-          ].map(f => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilter(f.id as DocumentScanFilter)}
-              className={cn(
-                'p-2.5 rounded-xl text-left border transition-all touch-manipulation select-none active:scale-95',
-                filter === f.id
-                  ? 'bg-primary text-white border-primary shadow-sm ring-2 ring-primary/20'
-                  : 'bg-card text-foreground border-border/80 hover:border-primary/40'
-              )}
-            >
-              <span className="text-xs font-bold block leading-snug">{f.name}</span>
-              <span className={cn('text-[10px] line-clamp-1 mt-0.5', filter === f.id ? 'text-white/85' : 'text-muted-foreground')}>
-                {f.desc}
+      {/* 1. TOP SIDE: CAPTURED PAGES & REAL-TIME PREVIEW (SHOWN AT TOP WHEN IMAGES EXIST) */}
+      {rawImages.length > 0 && (
+        <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 pb-2 border-b border-border/60">
+            <div>
+              <span className="text-sm sm:text-base font-bold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                Scanned Page {selectedImageIndex + 1} of {rawImages.length}
+                {isEnhancing && (
+                  <span className="inline-flex items-center gap-1 text-xs text-primary font-normal">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Cleaning shadows...
+                  </span>
+                )}
               </span>
-            </button>
-          ))}
-        </div>
-      </div>
+              <p className="text-xs text-muted-foreground">
+                Shadows erased • Pure bright white page
+              </p>
+            </div>
 
-      {!cameraActive ? (
-        <div className="p-5 sm:p-8 border-2 border-dashed rounded-2xl bg-card border-border/80 text-center space-y-5">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto shadow-sm">
-            <Camera className="w-7 h-7 sm:w-8 sm:h-8" />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={clearAllSnapshots}
+                className="text-xs text-muted-foreground h-9 touch-manipulation"
+              >
+                Clear All
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleFinish}
+                className="gap-1.5 bg-primary hover:bg-primary/90 text-white font-semibold flex-1 sm:flex-initial h-9 touch-manipulation active:scale-95 shadow-md"
+              >
+                <Sparkles className="w-4 h-4" />
+                Convert {rawImages.length} {rawImages.length === 1 ? 'Page' : 'Pages'} to PDF
+              </Button>
+            </div>
           </div>
 
-          <div className="space-y-1.5 max-w-md mx-auto">
-            <h3 className="text-lg sm:text-xl font-bold font-headline">
-              Scan Document or Notes with Camera
+          {/* LARGE TOP PREVIEW OF CURRENTLY SELECTED IMAGE */}
+          <div className="relative aspect-[3/4] max-h-[380px] sm:max-h-[460px] mx-auto rounded-xl overflow-hidden border bg-white shadow-inner flex items-center justify-center p-1.5">
+            <img
+              src={(displayImages.length > 0 ? displayImages : rawImages)[selectedImageIndex] || rawImages[0]}
+              alt={`Page ${selectedImageIndex + 1}`}
+              className="w-full h-full object-contain"
+            />
+            <span className="absolute bottom-2.5 left-2.5 bg-black/80 text-white text-xs font-semibold px-2.5 py-1 rounded-md backdrop-blur-sm shadow-sm">
+              Page #{selectedImageIndex + 1}
+            </span>
+            <button
+              type="button"
+              onClick={() => removeSnapshot(selectedImageIndex)}
+              className="absolute top-2.5 right-2.5 p-1.5 bg-destructive/90 text-white rounded-full shadow-md hover:bg-destructive transition-colors touch-manipulation"
+              title="Remove this page"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* REAL-TIME FILTER BUTTONS DIRECTLY UNDER THE TOP PREVIEW */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            {[
+              { id: 'magic-color', name: '✨ Magic Clean', desc: 'Whitens paper & pops ink' },
+              { id: 'black-and-white', name: '📄 B&W Notes', desc: 'Crisp black text' },
+              { id: 'shadow-removal', name: '🪄 Remove Shadows', desc: 'Flattens lighting' },
+              { id: 'original', name: '📷 Original', desc: 'Raw camera photo' },
+            ].map(f => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id as DocumentScanFilter)}
+                className={cn(
+                  'p-2.5 rounded-xl text-left border transition-all touch-manipulation select-none active:scale-95',
+                  filter === f.id
+                    ? 'bg-primary text-white border-primary shadow-sm ring-2 ring-primary/20'
+                    : 'bg-card text-foreground border-border/80 hover:border-primary/40'
+                )}
+              >
+                <span className="text-xs font-bold block leading-snug">{f.name}</span>
+                <span className={cn('text-[10px] line-clamp-1 mt-0.5', filter === f.id ? 'text-white/85' : 'text-muted-foreground')}>
+                  {f.desc}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          {/* HORIZONTAL THUMBNAILS: CLICKING ANY IMAGE SHOWS IT ON TOP */}
+          <div className="space-y-1.5 pt-2 border-t border-border/60">
+            <span className="text-xs font-semibold text-muted-foreground">All Pages (click any image to view on top):</span>
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 no-scrollbar">
+              {(displayImages.length > 0 ? displayImages : rawImages).map((src, index) => (
+                <div
+                  key={index}
+                  onClick={() => setSelectedImageIndex(index)}
+                  className={cn(
+                    'relative shrink-0 w-20 sm:w-24 aspect-[3/4] rounded-xl overflow-hidden border-2 cursor-pointer group bg-white shadow-xs transition-all touch-manipulation',
+                    selectedImageIndex === index
+                      ? 'border-primary ring-2 ring-primary/40 scale-105 shadow-md'
+                      : 'border-border hover:border-primary/50'
+                  )}
+                >
+                  <img
+                    src={src}
+                    alt={`Page ${index + 1}`}
+                    className="w-full h-full object-contain bg-white"
+                  />
+                  <span className="absolute bottom-1 left-1 bg-black/80 text-white text-[9px] font-semibold px-1 rounded">
+                    #{index + 1}
+                  </span>
+                  {selectedImageIndex === index && (
+                    <span className="absolute top-1 left-1 bg-primary text-white text-[9px] font-bold px-1 rounded">
+                      Active
+                    </span>
+                  )}
+                </div>
+              ))}
+
+              {/* Add Page Card in Strip */}
+              <button
+                type="button"
+                onClick={() => nativeCameraInputRef.current?.click()}
+                className="shrink-0 w-20 sm:w-24 aspect-[3/4] rounded-xl border-2 border-dashed border-primary/40 hover:border-primary bg-primary/5 flex flex-col items-center justify-center gap-1 text-primary transition-all hover:bg-primary/10 touch-manipulation select-none active:scale-95"
+              >
+                <Plus className="w-5 h-5" />
+                <span className="text-[10px] font-semibold">Add Page</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. INITIAL FILTER CONTROLS (ONLY WHEN NO IMAGES YET CAPTURED) */}
+      {rawImages.length === 0 && (
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-card border border-border/80 shadow-sm space-y-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { id: 'magic-color', name: '✨ Magic Clean', desc: 'Whitens paper & preserves ink' },
+              { id: 'black-and-white', name: '📄 B&W Notes', desc: 'Crisp black text' },
+              { id: 'shadow-removal', name: '🪄 Remove Shadows', desc: 'Flattens shadows' },
+              { id: 'original', name: '📷 Original', desc: 'Raw camera photo' },
+            ].map(f => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id as DocumentScanFilter)}
+                className={cn(
+                  'p-2.5 rounded-xl text-left border transition-all touch-manipulation select-none active:scale-95',
+                  filter === f.id
+                    ? 'bg-primary text-white border-primary shadow-sm ring-2 ring-primary/20'
+                    : 'bg-card text-foreground border-border/80 hover:border-primary/40'
+                )}
+              >
+                <span className="text-xs font-bold block leading-snug">{f.name}</span>
+                <span className={cn('text-[10px] line-clamp-1 mt-0.5', filter === f.id ? 'text-white/85' : 'text-muted-foreground')}>
+                  {f.desc}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. CAMERA CAPTURE / CONTROLS SECTION */}
+      {!cameraActive ? (
+        <div className={cn(
+          'border-2 border-dashed rounded-2xl bg-card border-border/80 text-center space-y-4',
+          rawImages.length > 0 ? 'p-4 sm:p-5' : 'p-5 sm:p-8 space-y-5'
+        )}>
+          {rawImages.length === 0 && (
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto shadow-sm">
+              <Camera className="w-7 h-7 sm:w-8 sm:h-8" />
+            </div>
+          )}
+
+          <div className="space-y-1 max-w-md mx-auto">
+            <h3 className={cn('font-bold font-headline', rawImages.length > 0 ? 'text-base' : 'text-lg sm:text-xl')}>
+              {rawImages.length > 0 ? 'Add More Document Pages' : 'Scan Document or Notes with Camera'}
             </h3>
-            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-              Use your phone camera or webcam to capture notes, documents, book pages, or receipts. Shadows are removed automatically.
-            </p>
+            {rawImages.length === 0 && (
+              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                Use your phone camera or webcam to capture notes, documents, book pages, or receipts.
+              </p>
+            )}
           </div>
 
           {cameraError && (
@@ -371,10 +512,13 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
             <Button
               size="lg"
               onClick={() => nativeCameraInputRef.current?.click()}
-              className="w-full sm:w-auto gap-2 bg-primary hover:bg-primary/90 text-white font-semibold shadow-md py-6 text-sm sm:text-base flex-1 touch-manipulation active:scale-95 transition-transform"
+              className={cn(
+                'w-full sm:w-auto gap-2 bg-primary hover:bg-primary/90 text-white font-semibold shadow-md text-sm sm:text-base flex-1 touch-manipulation active:scale-95 transition-transform',
+                rawImages.length > 0 ? 'py-4 h-12' : 'py-6'
+              )}
             >
               <Camera className="w-5 h-5" />
-              Snap with Phone Camera
+              {rawImages.length > 0 ? 'Snap Next Page' : 'Snap with Phone Camera'}
             </Button>
 
             {/* Live WebRTC Viewfinder Button */}
@@ -382,7 +526,10 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
               variant="outline"
               size="lg"
               onClick={() => startCamera()}
-              className="w-full sm:w-auto gap-2 py-6 text-sm sm:text-base flex-1 border-border/80 hover:border-primary/50 touch-manipulation active:scale-95 transition-transform"
+              className={cn(
+                'w-full sm:w-auto gap-2 text-sm sm:text-base flex-1 border-border/80 hover:border-primary/50 touch-manipulation active:scale-95 transition-transform',
+                rawImages.length > 0 ? 'py-4 h-12' : 'py-6'
+              )}
             >
               <Video className="w-5 h-5 text-muted-foreground" />
               Live Viewfinder
@@ -390,7 +537,7 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
           </div>
 
           {/* Secondary Actions */}
-          <div className="pt-2 flex items-center justify-center gap-4 text-xs text-muted-foreground">
+          <div className="pt-1 flex items-center justify-center gap-4 text-xs text-muted-foreground">
             <button
               type="button"
               onClick={() => galleryInputRef.current?.click()}
@@ -399,14 +546,6 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
               <Upload className="w-3.5 h-3.5" />
               Upload Photos / Notes from Gallery
             </button>
-          </div>
-
-          {/* Mobile Helper Hint */}
-          <div className="p-3 rounded-xl bg-muted/40 border border-border/50 max-w-lg mx-auto text-left flex items-start gap-2.5">
-            <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-            <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
-              <strong className="text-foreground">Phone Tip:</strong> Tapping <strong>&quot;Snap with Phone Camera&quot;</strong> uses your phone&apos;s camera app with full hardware autofocus, high resolution, and clean white-page enhancement.
-            </p>
           </div>
         </div>
       ) : (
@@ -461,88 +600,6 @@ export function CameraScanner({ onCapturePages, className }: CameraScannerProps)
                 Close
               </Button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Captured Pages Strip & Multi-Page Management */}
-      {rawImages.length > 0 && (
-        <div className="p-4 sm:p-5 rounded-2xl border border-border bg-card shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 pb-2 border-b border-border/60">
-            <div>
-              <span className="text-sm sm:text-base font-bold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                Clean Scanned Pages ({rawImages.length})
-                {isEnhancing && (
-                  <span className="inline-flex items-center gap-1 text-xs text-primary font-normal">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    Cleaning shadows...
-                  </span>
-                )}
-              </span>
-              <p className="text-xs text-muted-foreground">
-                Shadows erased • Background whitened to pure #FFFFFF
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={clearAllSnapshots}
-                className="text-xs text-muted-foreground h-9 touch-manipulation"
-              >
-                Clear All
-              </Button>
-              <Button
-                size="sm"
-                onClick={handleFinish}
-                className="gap-1.5 bg-primary hover:bg-primary/90 text-white font-semibold flex-1 sm:flex-initial h-9 touch-manipulation active:scale-95"
-              >
-                <Sparkles className="w-4 h-4" />
-                Convert {rawImages.length} Clean {rawImages.length === 1 ? 'Page' : 'Pages'} to PDF
-              </Button>
-            </div>
-          </div>
-
-          {/* Horizontal Thumbnail Gallery showing Cleaned Pages */}
-          <div className="flex items-center gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar">
-            {(displayImages.length > 0 ? displayImages : rawImages).map((src, index) => (
-              <div
-                key={index}
-                className="relative shrink-0 w-24 sm:w-28 aspect-[3/4] rounded-xl overflow-hidden border-2 border-border group bg-white shadow-sm hover:border-primary/50 transition-all"
-              >
-                <img
-                  src={src}
-                  alt={`Page ${index + 1}`}
-                  className="w-full h-full object-contain bg-white"
-                />
-                <span className="absolute bottom-1.5 left-1.5 bg-black/80 text-white text-[10px] font-semibold px-1.5 py-0.5 rounded backdrop-blur-sm">
-                  #{index + 1}
-                </span>
-                <span className="absolute bottom-1.5 right-1.5 bg-emerald-600/90 text-white text-[9px] font-bold px-1 py-0.2 rounded">
-                  Clean
-                </span>
-                <button
-                  type="button"
-                  onClick={() => removeSnapshot(index)}
-                  className="absolute top-1.5 right-1.5 p-1 bg-destructive/90 text-white rounded-full shadow-md hover:bg-destructive transition-colors touch-manipulation"
-                  title="Remove page"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-
-            {/* Quick Add Another Page Card */}
-            <button
-              type="button"
-              onClick={() => nativeCameraInputRef.current?.click()}
-              className="shrink-0 w-24 sm:w-28 aspect-[3/4] rounded-xl border-2 border-dashed border-primary/40 hover:border-primary bg-primary/5 flex flex-col items-center justify-center gap-1.5 text-primary transition-all hover:bg-primary/10 touch-manipulation select-none active:scale-95"
-            >
-              <Plus className="w-5 h-5" />
-              <span className="text-[11px] font-semibold">Add Page</span>
-            </button>
           </div>
         </div>
       )}

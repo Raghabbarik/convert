@@ -4553,20 +4553,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                       />
                     </div>
 
-                    {/* Scan Cleaning & Shadow Removal Filter (Adobe Scan Mode) */}
+                    {/* Scan Cleaning & Shadow Removal Filter */}
                     <div className="space-y-2 pt-3 border-t sm:col-span-3">
                       <div className="flex items-center justify-between">
                         <Label className="text-xs sm:text-sm font-semibold flex items-center gap-1.5">
                           <Sparkles className="w-4 h-4 text-primary" />
-                          Document Enhancement (Adobe Scan Mode)
+                          Document Enhancement & Filter
                         </Label>
-                        <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
-                          Pure #FFFFFF Paper
-                        </Badge>
                       </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Cancels phone/hand shadows, turns yellowed paper into pure white, and sharpens ink & handwriting.
-                      </p>
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                         {[
