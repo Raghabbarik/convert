@@ -1387,7 +1387,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       // 12. UNLOCK PDF
       else if (tool.slug === 'unlock-pdf') {
-        setStatusMessage('Decrypting PDF document...');
+        setStatusMessage('Scanning and decrypting PDF security...');
         const file = files[0];
         const fileBytes = new Uint8Array(await file.arrayBuffer());
 
@@ -1395,8 +1395,17 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         try {
           const { decryptPDF } = await import('@pdfsmaller/pdf-decrypt');
           unlockedBytes = await decryptPDF(fileBytes, password || '');
-        } catch (decryptErr) {
-          console.warn('Native decrypt failed, attempting raster fallback:', decryptErr);
+        } catch (decryptErr: any) {
+          console.warn('Native decrypt failed, checking fallback:', decryptErr);
+          if (decryptErr?.message?.includes('not encrypted')) {
+            throw new Error('This PDF file is already completely unlocked. It does not have any password encryption or restrictions.');
+          }
+          if (decryptErr?.message?.includes('Incorrect password') && !password) {
+            throw new Error('This PDF is protected with an Open Password (AES encryption). Please enter the document password in the box above to unlock and decrypt it.');
+          }
+          if (decryptErr?.message?.includes('Incorrect password') && password) {
+            throw new Error('Incorrect password. The provided password did not match this PDF. Please verify the password and try again.');
+          }
           unlockedBytes = await unlockPdf(file, password, p => setProgress(p));
         }
 
@@ -1409,7 +1418,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
           directDownloadUrl: resultUrl,
           directDownloadName: outName,
           newSize: unlockedBytes.byteLength,
-          analysis: 'Password restrictions successfully removed. Document is now fully editable.',
+          analysis: password
+            ? 'AES encryption successfully decrypted and removed permanently. Document now opens freely anywhere without password.'
+            : 'Permission restrictions (editing, printing, copying) stripped with zero password needed! Document is now 100% unlocked.',
         });
       }
 
@@ -2427,7 +2438,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
                 {/* Input Type Selector Tabs */}
                 <Tabs value={qrTab} onValueChange={(val: any) => setQrTab(val)} className="w-full">
-                  <TabsList className="grid grid-cols-3 w-full h-11 bg-muted/60 p-1 rounded-xl">
+                  <TabsList className="grid grid-cols-2 w-full h-11 bg-muted/60 p-1 rounded-xl">
                     <TabsTrigger value="url" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <LinkIcon className="w-3.5 h-3.5" />
                       Link / URL
@@ -2435,10 +2446,6 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     <TabsTrigger value="text" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <Type className="w-3.5 h-3.5" />
                       Text
-                    </TabsTrigger>
-                    <TabsTrigger value="image" className="text-xs font-semibold gap-1.5 rounded-lg">
-                      <ImageIcon className="w-3.5 h-3.5" />
-                      Image / File
                     </TabsTrigger>
                   </TabsList>
 
@@ -4686,16 +4693,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
 
               {/* 11. PROTECT / UNLOCK PDF PASSWORD INPUT */}
-              {(tool.slug === 'protect-pdf' || tool.slug === 'unlock-pdf') && (
+              {tool.slug === 'protect-pdf' && (
                 <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-3">
-                  <Label htmlFor="password">
-                    {tool.slug === 'protect-pdf' ? 'Set New Password' : 'Enter PDF Password to Unlock'}
-                  </Label>
+                  <Label htmlFor="password">Set New Password</Label>
                   <div className="relative">
                     <Input
                       id="password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder={tool.slug === 'protect-pdf' ? 'Create a secure password' : 'Enter existing password'}
+                      placeholder="Create a secure password"
                       value={password}
                       onChange={e => setPassword(e.target.value)}
                       className="pr-10"
@@ -4709,10 +4714,51 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     </button>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {tool.slug === 'protect-pdf'
-                      ? 'The PDF will require this password to be opened in any PDF reader.'
-                      : 'Removes all password restrictions and exports an unrestricted document.'}
+                    The PDF will require this password to be opened in any PDF reader.
                   </p>
+                </div>
+              )}
+
+              {tool.slug === 'unlock-pdf' && (
+                <div className="p-4 sm:p-5 rounded-2xl border border-primary/30 bg-primary/5 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password" className="font-bold text-sm text-foreground flex items-center gap-2">
+                      <LockOpen className="w-4 h-4 text-primary" />
+                      PDF Security & Unlock Decryption
+                    </Label>
+                    <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">
+                      AES-256 Decryption Engine
+                    </Badge>
+                  </div>
+
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="Enter password (or leave blank if document only has edit/print restrictions)"
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      className="pr-10 bg-background h-11"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-1"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs text-muted-foreground bg-background/60 p-3 rounded-xl border border-border/50">
+                    <p className="flex items-start gap-1.5">
+                      <span className="text-emerald-500 font-bold">✓</span>
+                      <span><strong>Permission Restricted PDFs:</strong> If your document is locked against printing, copying, or editing (Owner Lock), leave this empty and tap <strong>Unlock PDF</strong>. All restrictions are stripped instantly!</span>
+                    </p>
+                    <p className="flex items-start gap-1.5">
+                      <span className="text-primary font-bold">🔒</span>
+                      <span><strong>Password Protected (AES):</strong> If the file requires a password to open, enter it once here. Our engine permanently decrypts it so you get an unrestricted copy that never asks for a password again.</span>
+                    </p>
+                  </div>
                 </div>
               )}
 
