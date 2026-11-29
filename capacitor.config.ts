@@ -3,7 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.smoothconvert.app',
   appName: 'SmoothConvert',
-  webDir: 'public',
+  webDir: 'out',
   server: {
     androidScheme: 'https',
     cleartext: false,

@@ -1,5 +1,3 @@
-'use server';
-
 /**
  * @fileOverview Intelligent PDF Compression AI agent.
  *

@@ -1,5 +1,3 @@
-'use server';
-
 /**
  * @fileOverview A PDF summarization AI agent.
  *
