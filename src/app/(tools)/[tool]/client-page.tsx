@@ -104,6 +104,7 @@ import {
 
 import { PdfPageGrid, type PageGridItem } from '@/components/pdf-page-grid';
 import { CameraScanner } from '@/components/camera-scanner';
+import { enhanceDocumentFile, type DocumentScanFilter } from '@/lib/document-enhancer';
 import { summarizePdf } from '@/ai/flows/pdf-summarization';
 import { getTransferredFile } from '@/lib/file-transfer-store';
 
@@ -262,10 +263,13 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [targetSize, setTargetSize] = useState(100);
   const [sizeUnit, setSizeUnit] = useState<'KB' | 'MB'>('KB');
 
-  // Image to PDF options
+  // Image to PDF options & Document Enhancement (Adobe Scan Mode)
   const [imageOrientation, setImageOrientation] = useState<'auto' | 'portrait' | 'landscape'>('auto');
   const [imagePageSize, setImagePageSize] = useState<'a4' | 'fit' | 'letter'>('a4');
   const [imageMargin, setImageMargin] = useState(10);
+  const [scanEnhanceFilter, setScanEnhanceFilter] = useState<DocumentScanFilter>(
+    tool.slug === 'scan-to-pdf' ? 'magic-color' : 'original'
+  );
 
   // PDF to Image options
   const [imageOutputFormat, setImageOutputFormat] = useState<'image/jpeg' | 'image/png' | 'image/webp'>('image/jpeg');
@@ -1327,22 +1331,34 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       // 16. JPG TO PDF / IMAGE TO PDF / SCAN TO PDF
       else if (tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf' || tool.slug === 'scan-to-pdf') {
-        setStatusMessage('Converting images into PDF...');
+        let inputFiles = files;
+        if (scanEnhanceFilter !== 'original') {
+          setStatusMessage('Erasing shadows and whitening pages (Adobe Scan mode)...');
+          inputFiles = await Promise.all(
+            files.map(async (file, idx) => {
+              setProgress(Math.round(15 + ((idx + 1) / files.length) * 35));
+              const res = await enhanceDocumentFile(file, { filter: scanEnhanceFilter });
+              return res.file;
+            })
+          );
+        }
+
+        setStatusMessage('Converting clean pages into PDF...');
         const pdfBytes = await imagesToPdf(
-          files,
+          inputFiles,
           {
             orientation: imageOrientation,
             pageSize: imagePageSize,
             margin: imageMargin,
           },
-          p => setProgress(p)
+          p => setProgress(Math.round(50 + p * 0.5))
         );
 
         const blob = new Blob([pdfBytes], { type: 'application/pdf' });
         const resultUrl = URL.createObjectURL(blob);
         setResult({
           url: resultUrl,
-          name: files.length === 1 ? `${files[0].name.replace(/\.[^/.]+$/, '')}.pdf` : 'converted-images.pdf',
+          name: files.length === 1 ? `${files[0].name.replace(/\.[^/.]+$/, '')}.pdf` : 'scanned-clean-document.pdf',
           newSize: pdfBytes.byteLength,
         });
       }
@@ -1930,8 +1946,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     setQrFileHash(null);
     setQrLogoDataUrl(null);
     setQrEnableCenterLogo(false);
-    setQrLogoDataUrl(null);
-    setQrEnableCenterLogo(false);
+    setScanEnhanceFilter(tool.slug === 'scan-to-pdf' ? 'magic-color' : 'original');
     setEditAnnotations([
       {
         id: 'ann-1',
@@ -4031,6 +4046,48 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                         max={40}
                         step={5}
                       />
+                    </div>
+
+                    {/* Scan Cleaning & Shadow Removal Filter (Adobe Scan Mode) */}
+                    <div className="space-y-2 pt-3 border-t sm:col-span-3">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+                          <Sparkles className="w-4 h-4 text-primary" />
+                          Document Enhancement (Adobe Scan Mode)
+                        </Label>
+                        <Badge variant="outline" className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
+                          Pure #FFFFFF Paper
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Cancels phone/hand shadows, turns yellowed paper into pure white, and sharpens ink & handwriting.
+                      </p>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        {[
+                          { id: 'magic-color', name: '✨ Magic Clean', desc: 'Whitens paper & pops ink' },
+                          { id: 'black-and-white', name: '📄 B&W Notes', desc: 'Crisp black text for notes' },
+                          { id: 'shadow-removal', name: '🪄 Remove Shadows', desc: 'Flattens uneven lighting' },
+                          { id: 'original', name: '📷 Original', desc: 'No filter applied' },
+                        ].map(f => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setScanEnhanceFilter(f.id as DocumentScanFilter)}
+                            className={cn(
+                              'p-2.5 rounded-xl text-left border transition-all touch-manipulation select-none active:scale-95',
+                              scanEnhanceFilter === f.id
+                                ? 'bg-primary text-white border-primary shadow-sm ring-2 ring-primary/20'
+                                : 'bg-card text-foreground border-border/80 hover:border-primary/40'
+                            )}
+                          >
+                            <span className="text-xs font-bold block leading-snug">{f.name}</span>
+                            <span className={cn('text-[10px] line-clamp-1 mt-0.5', scanEnhanceFilter === f.id ? 'text-white/85' : 'text-muted-foreground')}>
+                              {f.desc}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
