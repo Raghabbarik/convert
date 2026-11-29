@@ -146,10 +146,16 @@ export default function RootLayout({
             __html: `
               try {
                 const theme = localStorage.getItem('smoothconvert-theme') || localStorage.getItem('swiftconvert-theme');
-                if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                const isDark = theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                if (isDark) {
                   document.documentElement.classList.add('dark');
                 } else {
                   document.documentElement.classList.remove('dark');
+                }
+                const tcMeta = document.getElementById('theme-color-meta');
+                if (tcMeta) tcMeta.content = isDark ? '#09090b' : '#ffffff';
+                if (window.AndroidSystemBars && window.AndroidSystemBars.setSystemBars) {
+                  window.AndroidSystemBars.setSystemBars(isDark);
                 }
               } catch (e) {}
             `,
@@ -160,7 +166,9 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="SmoothConvert" />
-        <meta name="theme-color" content="#4f46e5" />
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090b" />
+        <meta name="theme-color" content="#ffffff" id="theme-color-meta" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <link rel="alternate icon" href="/favicon.ico" />
         <link rel="apple-touch-icon" href="/icon.svg" />

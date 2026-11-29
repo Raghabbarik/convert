@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { syncSystemBars } from '@/lib/theme-bars';
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -20,10 +21,12 @@ export function ThemeToggle({ className }: { className?: string }) {
     } else {
       document.documentElement.classList.remove('dark');
     }
+    syncSystemBars(initial);
   }, []);
 
   const toggleTheme = (event: React.MouseEvent<HTMLButtonElement>) => {
     const next = theme === 'light' ? 'dark' : 'light';
+    syncSystemBars(next);
 
     const doc = document as any;
     const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
