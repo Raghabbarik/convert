@@ -5,7 +5,6 @@ const config: CapacitorConfig = {
   appName: 'SmoothConvert',
   webDir: 'public',
   server: {
-    url: 'https://smoothconvert.vercel.app',
     androidScheme: 'https',
     cleartext: false,
   },

@@ -2,45 +2,268 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>SmoothConvert</title>
   <style>
-    body {
+    * {
+      box-sizing: border-box;
       margin: 0;
       padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
       background: #0f172a;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 24px;
+      padding: 32px 24px;
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
+    }
+    .logo-container {
+      width: 80px;
+      height: 80px;
+      margin: 0 auto 18px;
+      border-radius: 20px;
+      background: #6246EA;
       display: flex;
       align-items: center;
       justify-content: center;
-      height: 100vh;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      color: white;
+      box-shadow: 0 10px 25px -5px rgba(98, 70, 234, 0.5);
     }
-    .loader {
-      text-align: center;
+    h1 {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+    .tagline {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 24px;
+    }
+    .status-box {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.5;
     }
     .spinner {
-      width: 48px;
-      height: 48px;
-      border: 4px solid rgba(255, 255, 255, 0.2);
+      width: 32px;
+      height: 32px;
+      border: 3px solid rgba(255, 255, 255, 0.15);
       border-top-color: #6246EA;
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
-      margin: 0 auto 16px;
+      margin: 0 auto 12px;
     }
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+    .input-group {
+      text-align: left;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    input[type="url"] {
+      width: 100%;
+      height: 46px;
+      background: #0f172a;
+      border: 1.5px solid #334155;
+      border-radius: 12px;
+      color: #ffffff;
+      padding: 0 14px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="url"]:focus {
+      border-color: #6246EA;
+    }
+    .btn {
+      width: 100%;
+      height: 48px;
+      background: #6246EA;
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s;
+      box-shadow: 0 4px 14px rgba(98, 70, 234, 0.4);
+    }
+    .btn:active {
+      transform: scale(0.98);
+      background: #5035d8;
+    }
+    .btn-secondary {
+      background: transparent;
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      box-shadow: none;
+      margin-top: 10px;
+      height: 40px;
+      font-size: 13px;
+    }
+    .help-card {
+      margin-top: 20px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 12px;
+      color: #fbbf24;
+      text-align: left;
+      line-height: 1.5;
+    }
+    .help-card strong {
+      color: #fef3c7;
+    }
+    .hidden {
+      display: none !important;
+    }
   </style>
 </head>
 <body>
-  <div class="loader">
-    <div class="spinner"></div>
-    <h2>SmoothConvert</h2>
-    <p style="opacity: 0.7; font-size: 14px;">Loading tools...</p>
+
+  <div class="card">
+    <!-- Official SmoothConvert Logo -->
+    <div class="logo-container">
+      <svg width="48" height="48" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M68 30C68 26.6863 65.3137 24 62 24H42C35.3726 24 30 29.3726 30 36V44C30 47.3137 32.6863 50 36 50H56C62.6274 50 68 55.3726 68 62V70C68 73.3137 65.3137 76 62 76H42C38.6863 76 36 73.3137 36 70" stroke="white" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <h1>SmoothConvert</h1>
+    <p class="tagline">100% Private PDF & Document Tools</p>
+
+    <!-- Connecting Loader State -->
+    <div id="loadingState">
+      <div class="spinner"></div>
+      <p style="font-size: 14px; color: #94a3b8;">Connecting to server...</p>
+    </div>
+
+    <!-- Configuration Form (Shown if Server is Not Configured / 404) -->
+    <div id="configState" class="hidden">
+      <div class="status-box" id="statusMessage">
+        ⚠️ Unable to reach default server. Please verify your live Vercel URL below.
+      </div>
+
+      <div class="input-group">
+        <label for="serverUrlInput">Your Live App Web URL:</label>
+        <input type="url" id="serverUrlInput" placeholder="https://your-project.vercel.app" spellcheck="false" autocomplete="url" />
+      </div>
+
+      <button type="button" class="btn" id="connectBtn" onclick="saveAndConnect()">
+        Launch App 🚀
+      </button>
+
+      <button type="button" class="btn btn-secondary" onclick="retryDefault()">
+        Retry Default (smoothconvert.vercel.app)
+      </button>
+
+      <div class="help-card">
+        <strong>💡 Why am I seeing this?</strong><br>
+        On Vercel, each project receives its own unique domain (e.g. <code>https://convert-xxx.vercel.app</code>). Paste your project's URL above, or in Vercel Dashboard add <code>smoothconvert.vercel.app</code> under <strong>Settings ➔ Domains</strong>.
+      </div>
+    </div>
   </div>
+
   <script>
-    window.location.replace("https://smoothconvert.vercel.app");
+    const DEFAULT_URL = 'https://smoothconvert.vercel.app';
+    const STORAGE_KEY = 'smoothconvert_server_url';
+
+    async function init() {
+      const savedUrl = localStorage.getItem(STORAGE_KEY) || DEFAULT_URL;
+      document.getElementById('serverUrlInput').value = savedUrl;
+
+      // Try connecting to the configured URL
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+        // Fetch with no-cors or standard check
+        const response = await fetch(savedUrl, {
+          method: 'GET',
+          mode: 'no-cors',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        // If it responds without throwing network error, navigate into the full app
+        window.location.replace(savedUrl);
+      } catch (err) {
+        // If unreachable or 404, show setup form gracefully
+        showConfig(savedUrl);
+      }
+    }
+
+    function showConfig(url) {
+      document.getElementById('loadingState').classList.add('hidden');
+      document.getElementById('configState').classList.remove('hidden');
+      if (url === DEFAULT_URL) {
+        document.getElementById('statusMessage').innerHTML =
+          '⚠️ <strong>Server not found at smoothconvert.vercel.app</strong><br>Enter your active Vercel URL below to connect.';
+      } else {
+        document.getElementById('statusMessage').innerHTML =
+          `⚠️ Unable to reach <strong>${url}</strong>.<br>Please check your internet connection or enter your active URL.`;
+      }
+    }
+
+    function saveAndConnect() {
+      let url = document.getElementById('serverUrlInput').value.trim();
+      if (!url) return;
+
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+      }
+      url = url.replace(/\/+$/, '');
+
+      localStorage.setItem(STORAGE_KEY, url);
+
+      document.getElementById('configState').classList.add('hidden');
+      document.getElementById('loadingState').classList.remove('hidden');
+
+      setTimeout(() => {
+        window.location.replace(url);
+      }, 200);
+    }
+
+    function retryDefault() {
+      document.getElementById('serverUrlInput').value = DEFAULT_URL;
+      saveAndConnect();
+    }
+
+    // Auto-launch
+    init();
   </script>
 </body>
 </html>
