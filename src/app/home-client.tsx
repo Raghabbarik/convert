@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
@@ -104,6 +104,28 @@ export function HomeClient() {
     setSelectedCategory(category);
     filterTools(searchQuery, category);
   };
+
+  // Handle instant smooth scroll when switching to tools section from downside bar or URL
+  useEffect(() => {
+    const scrollToTools = () => {
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        if (window.location.hash === '#tools-section' || params.get('section') === 'tools') {
+          const el = document.getElementById('tools-section');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+      }
+    };
+
+    const timer = setTimeout(scrollToTools, 60);
+    window.addEventListener('hashchange', scrollToTools);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('hashchange', scrollToTools);
+    };
+  }, []);
 
   // Universal Drop handler
   const handleUniversalDrop = useCallback(
@@ -277,7 +299,7 @@ export function HomeClient() {
         {/* TOOLS DIRECTORY SECTION */}
         <section id="tools-section" className="container mx-auto pt-6 pb-12 px-4 md:px-6 max-w-7xl scroll-mt-20">
           {/* Category Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-5 sm:mb-6 no-scrollbar">
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-5 sm:mb-6 no-scrollbar touch-manipulation select-none">
             {categories.map(cat => (
               <Button
                 key={cat.id}
@@ -285,7 +307,7 @@ export function HomeClient() {
                 size="sm"
                 onClick={() => handleCategorySelect(cat.id)}
                 className={cn(
-                  'rounded-full px-4 text-xs font-medium shrink-0 transition-all',
+                  'rounded-full px-4 text-xs font-medium shrink-0 touch-manipulation select-none active:scale-95 transition-all duration-75',
                   selectedCategory === cat.id && 'shadow-sm'
                 )}
               >
@@ -303,7 +325,7 @@ export function HomeClient() {
                 const isPopular = popularSlugs.has(tool.slug);
 
                 return (
-                  <Link href={`/${tool.slug}`} key={tool.slug} className="group">
+                  <Link href={`/${tool.slug}`} key={tool.slug} prefetch={isPopular} className="group touch-manipulation select-none active:scale-[0.98] transition-all duration-75">
                     <Card className="h-full border-border/60 hover:border-primary/50 hover:shadow-lg transition-all duration-300 flex flex-col bg-card hover:-translate-y-1">
                       <CardContent className="p-3 sm:p-5 flex flex-col flex-grow justify-between">
                         <div>
