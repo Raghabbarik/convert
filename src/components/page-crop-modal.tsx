@@ -11,6 +11,8 @@ import {
   Maximize2,
   Crop,
   Layers,
+  Eye,
+  Sliders,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -52,9 +54,11 @@ export function PageCropModal({
   const [crop, setCrop] = useState<CropMargins>({ top: 4, right: 4, bottom: 4, left: 4 });
   const [activeHandle, setActiveHandle] = useState<HandleType>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [imgDimensions, setImgDimensions] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [viewMode, setViewMode] = useState<'crop' | 'preview'>('crop');
+  const [exactPreviewUrl, setExactPreviewUrl] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const imageRef = useRef<HTMLImageElement>(null);
   const dragStartRef = useRef<{
     pointerX: number;
     pointerY: number;
@@ -65,10 +69,66 @@ export function PageCropModal({
     crop: { top: 4, right: 4, bottom: 4, left: 4 },
   });
 
+  // Load natural dimensions of the image to ensure exact 1:1 aspect ratio mapping
+  useEffect(() => {
+    if (!currentImage) return;
+    const img = new Image();
+    img.onload = () => {
+      if (img.naturalWidth && img.naturalHeight) {
+        setImgDimensions({
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      }
+    };
+    img.src = currentImage;
+  }, [currentImage]);
+
   useEffect(() => {
     setCurrentImage(imageUrl);
     setCrop({ top: 4, right: 4, bottom: 4, left: 4 });
+    setViewMode('crop');
+    setExactPreviewUrl(null);
   }, [imageUrl, isOpen]);
+
+  // Generate live exact cropped image with cropped parts removed
+  const updateExactPreview = useCallback(async () => {
+    if (!currentImage) return;
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = reject;
+        img.src = currentImage;
+      });
+
+      const naturalWidth = img.naturalWidth || img.width;
+      const naturalHeight = img.naturalHeight || img.height;
+
+      const sx = Math.max(0, Math.round((crop.left / 100) * naturalWidth));
+      const sy = Math.max(0, Math.round((crop.top / 100) * naturalHeight));
+      const sWidth = Math.max(10, Math.round(((100 - crop.left - crop.right) / 100) * naturalWidth));
+      const sHeight = Math.max(10, Math.round(((100 - crop.top - crop.bottom) / 100) * naturalHeight));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = sWidth;
+      canvas.height = sHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, sWidth, sHeight);
+      setExactPreviewUrl(canvas.toDataURL('image/jpeg', 0.95));
+    } catch (err) {
+      console.error('Exact preview error:', err);
+    }
+  }, [currentImage, crop]);
+
+  // When switching to preview mode, render the exact cropped image
+  useEffect(() => {
+    if (viewMode === 'preview') {
+      updateExactPreview();
+    }
+  }, [viewMode, updateExactPreview]);
 
   // Handle pointer down on handles or crop box
   const handlePointerDown = (handle: HandleType, e: React.PointerEvent) => {
@@ -182,6 +242,7 @@ export function PageCropModal({
       const rotatedUrl = canvas.toDataURL('image/jpeg', 0.95);
       setCurrentImage(rotatedUrl);
       setCrop({ top: 4, right: 4, bottom: 4, left: 4 });
+      setImgDimensions({ width: img.height, height: img.width });
     } catch (err) {
       console.error('Rotation error:', err);
     } finally {
@@ -203,6 +264,7 @@ export function PageCropModal({
       const naturalWidth = img.naturalWidth || img.width;
       const naturalHeight = img.naturalHeight || img.height;
 
+      // Exact pixel coordinates matching 1:1 container proportions
       const sx = Math.max(0, Math.round((crop.left / 100) * naturalWidth));
       const sy = Math.max(0, Math.round((crop.top / 100) * naturalHeight));
       const sWidth = Math.max(10, Math.round(((100 - crop.left - crop.right) / 100) * naturalWidth));
@@ -242,21 +304,54 @@ export function PageCropModal({
             </div>
             <div>
               <h3 className="text-sm font-bold text-white">Crop Page #{pageNumber}</h3>
-              <p className="text-[11px] text-zinc-400">Drag corners or edges to trim borders</p>
+              <p className="text-[11px] text-zinc-400">
+                {viewMode === 'crop'
+                  ? 'Drag edges to select exact document borders'
+                  : 'Showing exact image with cropped parts removed'}
+              </p>
             </div>
           </div>
 
+          {/* Toggle between Adjust Crop and View Exact Result */}
           <div className="flex items-center gap-2">
+            <div className="flex items-center bg-zinc-800 p-0.5 rounded-lg border border-zinc-700 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('crop')}
+                className={cn(
+                  'px-2.5 py-1 rounded-md font-medium text-[11px] flex items-center gap-1 transition-all',
+                  viewMode === 'crop'
+                    ? 'bg-primary text-white shadow-xs font-semibold'
+                    : 'text-zinc-400 hover:text-white'
+                )}
+              >
+                <Sliders className="w-3 h-3" />
+                Adjust Box
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('preview')}
+                className={cn(
+                  'px-2.5 py-1 rounded-md font-medium text-[11px] flex items-center gap-1 transition-all',
+                  viewMode === 'preview'
+                    ? 'bg-primary text-white shadow-xs font-semibold'
+                    : 'text-zinc-400 hover:text-white'
+                )}
+              >
+                <Eye className="w-3 h-3" />
+                View Exact Result
+              </button>
+            </div>
+
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onClose}
               disabled={isProcessing}
-              className="text-zinc-400 hover:text-white h-8 px-2.5 text-xs rounded-lg"
+              className="text-zinc-400 hover:text-white h-8 px-2 text-xs rounded-lg"
             >
-              <X className="w-4 h-4 mr-1" />
-              Cancel
+              <X className="w-4 h-4" />
             </Button>
             <Button
               type="button"
@@ -273,136 +368,167 @@ export function PageCropModal({
 
         {/* Center Interactive Cropper Area */}
         <div className="flex-1 flex items-center justify-center p-3 sm:p-6 overflow-hidden bg-black/60 select-none">
-          <div
-            ref={containerRef}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            className="relative max-w-full max-h-[62vh] aspect-[3/4] rounded-lg overflow-hidden touch-none cursor-crosshair shadow-2xl border border-zinc-800"
-          >
-            {/* The Document Image */}
-            <img
-              ref={imageRef}
-              src={currentImage}
-              alt="Crop target"
-              className="w-full h-full object-contain pointer-events-none select-none"
-            />
-
-            {/* Dark Mask Top */}
+          {viewMode === 'crop' ? (
+            /* EXACT 1:1 ASPECT RATIO CONTAINER: ZERO LETTERBOXING, ZERO MISMATCH */
             <div
-              className="absolute left-0 right-0 top-0 bg-black/65 pointer-events-none transition-all"
-              style={{ height: `${crop.top}%` }}
-            />
-            {/* Dark Mask Bottom */}
-            <div
-              className="absolute left-0 right-0 bottom-0 bg-black/65 pointer-events-none transition-all"
-              style={{ height: `${crop.bottom}%` }}
-            />
-            {/* Dark Mask Left */}
-            <div
-              className="absolute left-0 bg-black/65 pointer-events-none transition-all"
+              ref={containerRef}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
               style={{
-                top: `${crop.top}%`,
-                bottom: `${crop.bottom}%`,
-                width: `${crop.left}%`,
+                aspectRatio:
+                  imgDimensions.width > 0
+                    ? `${imgDimensions.width} / ${imgDimensions.height}`
+                    : undefined,
+                maxHeight: '60vh',
+                maxWidth: '100%',
               }}
-            />
-            {/* Dark Mask Right */}
-            <div
-              className="absolute right-0 bg-black/65 pointer-events-none transition-all"
-              style={{
-                top: `${crop.top}%`,
-                bottom: `${crop.bottom}%`,
-                width: `${crop.right}%`,
-              }}
-            />
-
-            {/* Active Crop Box with Rule of Thirds Grid */}
-            <div
-              onPointerDown={e => handlePointerDown('move', e)}
-              className="absolute border-2 border-emerald-400 shadow-sm cursor-move touch-none"
-              style={{
-                top: `${crop.top}%`,
-                left: `${crop.left}%`,
-                width: `${boxWidth}%`,
-                height: `${boxHeight}%`,
-              }}
+              className="relative mx-auto rounded-lg overflow-hidden touch-none cursor-crosshair shadow-2xl border border-zinc-800 bg-zinc-900"
             >
-              {/* Rule of Thirds Grid Lines */}
-              <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 opacity-30">
-                <div className="border-r border-b border-emerald-300" />
-                <div className="border-r border-b border-emerald-300" />
-                <div className="border-b border-emerald-300" />
-                <div className="border-r border-b border-emerald-300" />
-                <div className="border-r border-b border-emerald-300" />
-                <div className="border-b border-emerald-300" />
-                <div className="border-r border-emerald-300" />
-                <div className="border-r border-emerald-300" />
-                <div />
-              </div>
-
-              {/* Center Move Hint Pill */}
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <span className="bg-black/60 text-white/90 text-[10px] px-2 py-0.5 rounded-full font-mono backdrop-blur-xs">
-                  {Math.round(boxWidth)}% × {Math.round(boxHeight)}%
-                </span>
-              </div>
-
-              {/* Corner Handles */}
-              {/* Top-Left */}
-              <div
-                onPointerDown={e => handlePointerDown('tl', e)}
-                className="absolute -top-3 -left-3 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nwse-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
-              >
-                <div className="w-2 h-2 bg-emerald-600 rounded-full" />
-              </div>
-
-              {/* Top-Right */}
-              <div
-                onPointerDown={e => handlePointerDown('tr', e)}
-                className="absolute -top-3 -right-3 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nesw-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
-              >
-                <div className="w-2 h-2 bg-emerald-600 rounded-full" />
-              </div>
-
-              {/* Bottom-Left */}
-              <div
-                onPointerDown={e => handlePointerDown('bl', e)}
-                className="absolute -bottom-3 -left-3 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nesw-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
-              >
-                <div className="w-2 h-2 bg-emerald-600 rounded-full" />
-              </div>
-
-              {/* Bottom-Right */}
-              <div
-                onPointerDown={e => handlePointerDown('br', e)}
-                className="absolute -bottom-3 -right-3 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nwse-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
-              >
-                <div className="w-2 h-2 bg-emerald-600 rounded-full" />
-              </div>
-
-              {/* Edge Handles */}
-              {/* Top Edge */}
-              <div
-                onPointerDown={e => handlePointerDown('top', e)}
-                className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-8 h-3 bg-white/90 border border-emerald-500 rounded-full cursor-ns-resize touch-none"
+              {/* The Document Image filling 100% of exact aspect-ratio container */}
+              <img
+                src={currentImage}
+                alt="Crop target"
+                className="w-full h-full block object-fill select-none pointer-events-none"
               />
-              {/* Bottom Edge */}
+
+              {/* Dark Mask Top */}
               <div
-                onPointerDown={e => handlePointerDown('bottom', e)}
-                className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-8 h-3 bg-white/90 border border-emerald-500 rounded-full cursor-ns-resize touch-none"
+                className="absolute left-0 right-0 top-0 bg-black/70 pointer-events-none transition-all"
+                style={{ height: `${crop.top}%` }}
               />
-              {/* Left Edge */}
+              {/* Dark Mask Bottom */}
               <div
-                onPointerDown={e => handlePointerDown('left', e)}
-                className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-3 h-8 bg-white/90 border border-emerald-500 rounded-full cursor-ew-resize touch-none"
+                className="absolute left-0 right-0 bottom-0 bg-black/70 pointer-events-none transition-all"
+                style={{ height: `${crop.bottom}%` }}
               />
-              {/* Right Edge */}
+              {/* Dark Mask Left */}
               <div
-                onPointerDown={e => handlePointerDown('right', e)}
-                className="absolute -right-1.5 top-1/2 -translate-y-1/2 w-3 h-8 bg-white/90 border border-emerald-500 rounded-full cursor-ew-resize touch-none"
+                className="absolute left-0 bg-black/70 pointer-events-none transition-all"
+                style={{
+                  top: `${crop.top}%`,
+                  bottom: `${crop.bottom}%`,
+                  width: `${crop.left}%`,
+                }}
               />
+              {/* Dark Mask Right */}
+              <div
+                className="absolute right-0 bg-black/70 pointer-events-none transition-all"
+                style={{
+                  top: `${crop.top}%`,
+                  bottom: `${crop.bottom}%`,
+                  width: `${crop.right}%`,
+                }}
+              />
+
+              {/* Active Crop Box with Rule of Thirds Grid */}
+              <div
+                onPointerDown={e => handlePointerDown('move', e)}
+                className="absolute border-2 border-emerald-400 shadow-sm cursor-move touch-none"
+                style={{
+                  top: `${crop.top}%`,
+                  left: `${crop.left}%`,
+                  width: `${boxWidth}%`,
+                  height: `${boxHeight}%`,
+                }}
+              >
+                {/* Rule of Thirds Grid Lines */}
+                <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 opacity-30">
+                  <div className="border-r border-b border-emerald-300" />
+                  <div className="border-r border-b border-emerald-300" />
+                  <div className="border-b border-emerald-300" />
+                  <div className="border-r border-b border-emerald-300" />
+                  <div className="border-r border-b border-emerald-300" />
+                  <div className="border-b border-emerald-300" />
+                  <div className="border-r border-b border-emerald-300" />
+                  <div className="border-r border-b border-emerald-300" />
+                  <div />
+                </div>
+
+                {/* Center Move Hint Pill */}
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <span className="bg-black/70 text-white/95 text-[10px] px-2 py-0.5 rounded-full font-mono backdrop-blur-xs">
+                    {Math.round(boxWidth)}% × {Math.round(boxHeight)}%
+                  </span>
+                </div>
+
+                {/* Corner Handles */}
+                {/* Top-Left */}
+                <div
+                  onPointerDown={e => handlePointerDown('tl', e)}
+                  className="absolute -top-3.5 -left-3.5 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nwse-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
+                >
+                  <div className="w-2.5 h-2.5 bg-emerald-600 rounded-full" />
+                </div>
+
+                {/* Top-Right */}
+                <div
+                  onPointerDown={e => handlePointerDown('tr', e)}
+                  className="absolute -top-3.5 -right-3.5 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nesw-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
+                >
+                  <div className="w-2.5 h-2.5 bg-emerald-600 rounded-full" />
+                </div>
+
+                {/* Bottom-Left */}
+                <div
+                  onPointerDown={e => handlePointerDown('bl', e)}
+                  className="absolute -bottom-3.5 -left-3.5 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nesw-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
+                >
+                  <div className="w-2.5 h-2.5 bg-emerald-600 rounded-full" />
+                </div>
+
+                {/* Bottom-Right */}
+                <div
+                  onPointerDown={e => handlePointerDown('br', e)}
+                  className="absolute -bottom-3.5 -right-3.5 w-7 h-7 bg-white border-2 border-emerald-500 rounded-full cursor-nwse-resize shadow-md flex items-center justify-center hover:scale-110 active:scale-95 transition-transform touch-none"
+                >
+                  <div className="w-2.5 h-2.5 bg-emerald-600 rounded-full" />
+                </div>
+
+                {/* Edge Handles */}
+                {/* Top Edge */}
+                <div
+                  onPointerDown={e => handlePointerDown('top', e)}
+                  className="absolute -top-2 left-1/2 -translate-x-1/2 w-9 h-3.5 bg-white border border-emerald-500 rounded-full cursor-ns-resize shadow-sm touch-none"
+                />
+                {/* Bottom Edge */}
+                <div
+                  onPointerDown={e => handlePointerDown('bottom', e)}
+                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-9 h-3.5 bg-white border border-emerald-500 rounded-full cursor-ns-resize shadow-sm touch-none"
+                />
+                {/* Left Edge */}
+                <div
+                  onPointerDown={e => handlePointerDown('left', e)}
+                  className="absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-9 bg-white border border-emerald-500 rounded-full cursor-ew-resize shadow-sm touch-none"
+                />
+                {/* Right Edge */}
+                <div
+                  onPointerDown={e => handlePointerDown('right', e)}
+                  className="absolute -right-2 top-1/2 -translate-y-1/2 w-3.5 h-9 bg-white border border-emerald-500 rounded-full cursor-ew-resize shadow-sm touch-none"
+                />
+              </div>
             </div>
-          </div>
+          ) : (
+            /* EXACT CROPPED RESULT VIEW (CROPPED OUT PART COMPLETELY REMOVED) */
+            <div className="relative max-h-[60vh] max-w-full flex flex-col items-center justify-center p-2">
+              {exactPreviewUrl ? (
+                <div className="rounded-xl overflow-hidden border border-emerald-500/50 shadow-2xl bg-white p-1">
+                  <img
+                    src={exactPreviewUrl}
+                    alt="Exact cropped preview"
+                    className="max-h-[54vh] max-w-full object-contain rounded-lg"
+                  />
+                </div>
+              ) : (
+                <div className="text-zinc-400 text-xs flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 animate-spin" />
+                  Generating exact preview...
+                </div>
+              )}
+              <span className="mt-2 text-[11px] text-emerald-400 font-semibold bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                ✓ Exact Result (Cropped-out edges removed)
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Bottom Toolbar & Quick Presets */}
@@ -423,7 +549,10 @@ export function PageCropModal({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setCrop({ top: 0, right: 0, bottom: 0, left: 0 })}
+              onClick={() => {
+                setCrop({ top: 0, right: 0, bottom: 0, left: 0 });
+                setViewMode('crop');
+              }}
               className="h-8 gap-1 border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs rounded-lg"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -433,11 +562,14 @@ export function PageCropModal({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setCrop({ top: 6, right: 6, bottom: 6, left: 6 })}
+              onClick={() => {
+                setCrop({ top: 4, right: 4, bottom: 4, left: 4 });
+                setViewMode('crop');
+              }}
               className="h-8 gap-1 border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs rounded-lg"
             >
               <Layers className="w-3.5 h-3.5" />
-              Trim 6% Edges
+              Trim 4% Edges
             </Button>
           </div>
 
