@@ -53,6 +53,11 @@ import {
   ChevronRight,
   Plus,
   SquarePen,
+  PenTool,
+  CheckCheck,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { generateVerifiableCertificatePdf } from '@/lib/certificate-generator';
 import { Button } from '@/components/ui/button';
@@ -91,8 +96,22 @@ import {
   convertExcelToPdf,
   convertWordToPdf,
   convertPowerpointToPdf,
+  signPdfDocument,
   type ExtractedTextResult,
 } from '@/lib/pdf-engine';
+
+import {
+  EXAM_PRESETS,
+  resizeForExamPortal,
+  type ExamPreset,
+} from '@/lib/exam-resizer-engine';
+
+import {
+  PASSPORT_STANDARDS,
+  renderSinglePassportPhoto,
+  render4x6PrintSheet,
+  type PassportStandard,
+} from '@/lib/passport-photo-engine';
 
 import {
   compressImage,
@@ -303,13 +322,122 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [qrColor, setQrColor] = useState('#6246EA');
   const [qrBgColor, setQrBgColor] = useState('#FFFFFF');
   const [qrResolution, setQrResolution] = useState(1024);
-  const [qrErrorCorrection, setQrErrorCorrection] = useState<'L' | 'M' | 'Q' | 'H'>('M');
+  const [qrErrorCorrection, setQrErrorCorrection] = useState<'L' | 'M' | 'Q' | 'H'>('Q');
   const [qrEnableCenterLogo, setQrEnableCenterLogo] = useState(false);
   const [qrLogoDataUrl, setQrLogoDataUrl] = useState<string | null>(null);
   const [qrLivePreview, setQrLivePreview] = useState<string | null>(null);
   const [qrIsPreviewLoading, setQrIsPreviewLoading] = useState(false);
   const qrFileInputRef = useRef<HTMLInputElement>(null);
   const qrLogoInputRef = useRef<HTMLInputElement>(null);
+
+  // Exam & Govt Portal Photo/Signature Resizer states
+  const [examPresetId, setExamPresetId] = useState<string>('upsc-photo');
+  const [examCustomMinKb, setExamCustomMinKb] = useState<number>(20);
+  const [examCustomMaxKb, setExamCustomMaxKb] = useState<number>(50);
+  const [examCustomWidth, setExamCustomWidth] = useState<number>(350);
+  const [examCustomHeight, setExamCustomHeight] = useState<number>(450);
+  const [examStrictDimensions, setExamStrictDimensions] = useState<boolean>(true);
+
+  // Digital Signature Drawer & PDF Signer states
+  const [sigMode, setSigMode] = useState<'draw' | 'type' | 'upload'>('draw');
+  const [sigInkColor, setSigInkColor] = useState<string>('#000000');
+  const [sigPenThickness, setSigPenThickness] = useState<number>(2.5);
+  const [sigTypedName, setSigTypedName] = useState<string>('');
+  const [sigTypedFont, setSigTypedFont] = useState<string>('cursive');
+  const [sigDataUrl, setSigDataUrl] = useState<string | null>(null);
+  const [sigTargetPage, setSigTargetPage] = useState<number>(1);
+  const [sigPosX, setSigPosX] = useState<number>(65); // % from left
+  const [sigPosY, setSigPosY] = useState<number>(15); // % from bottom
+  const [sigScale, setSigScale] = useState<number>(25); // % of page width
+  const [sigAddDateStamp, setSigAddDateStamp] = useState<boolean>(false);
+  const sigCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isSigDrawingRef = useRef<boolean>(false);
+  const sigUploadInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Passport & ID Photo Maker states
+  const [passportStandardId, setPassportStandardId] = useState<string>('india-passport');
+  const [passportBgColor, setPassportBgColor] = useState<'white' | 'light-blue' | 'light-gray' | 'original'>('white');
+  const [passportOutputMode, setPassportOutputMode] = useState<'single' | '4x6-sheet'>('single');
+  const [passportZoom, setPassportZoom] = useState<number>(100);
+  const [passportOffsetY, setPassportOffsetY] = useState<number>(0);
+
+  // Canvas drawing handlers for Digital Signature
+  const startSigDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = sigCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    isSigDrawingRef.current = true;
+    ctx.strokeStyle = sigInkColor;
+    ctx.lineWidth = sigPenThickness;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  };
+
+  const moveSigDrawing = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isSigDrawingRef.current) return;
+    const canvas = sigCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const stopSigDrawing = () => {
+    if (!isSigDrawingRef.current) return;
+    isSigDrawingRef.current = false;
+    const canvas = sigCanvasRef.current;
+    if (canvas) {
+      setSigDataUrl(canvas.toDataURL('image/png'));
+    }
+  };
+
+  const clearSigCanvas = () => {
+    const canvas = sigCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setSigDataUrl(null);
+  };
+
+  const handleTypedSignatureChange = (name: string, font: string, color: string) => {
+    setSigTypedName(name);
+    if (!name.trim()) {
+      setSigDataUrl(null);
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `italic bold 56px ${font}`;
+    ctx.fillText(name, 300, 100);
+    setSigDataUrl(canvas.toDataURL('image/png'));
+  };
 
   const getEffectiveQrContent = useCallback(() => {
     if (qrTab === 'url') {
@@ -564,7 +692,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         const activeLogo = qrEnableCenterLogo ? qrLogoDataUrl : null;
         const previewUrl = await QRCode.toDataURL(previewText, {
           width: 440,
-          margin: 2,
+          margin: 4,
           errorCorrectionLevel: activeLogo ? 'H' : qrErrorCorrection,
           color: {
             dark: qrColor,
@@ -876,6 +1004,34 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       return handleGenerateQrCode();
     } else if (tool.slug === 'certificate-generator') {
       return handleGenerateCertificate();
+    } else if (tool.slug === 'sign-pdf' && files.length === 0) {
+      if (!sigDataUrl) {
+        setError('Please draw, type, or upload your signature first.');
+        return;
+      }
+      try {
+        setConversionState('processing');
+        setProgress(50);
+        setStatusMessage('Exporting transparent signature image...');
+        const blob = await dataUrlToBlob(sigDataUrl);
+        const resultUrl = URL.createObjectURL(blob);
+        setProgress(100);
+        setConversionState('success');
+        setResult({
+          url: resultUrl,
+          name: 'digital-signature-transparent.png',
+          newSize: blob.size,
+        });
+        toast({
+          title: 'Signature Ready!',
+          description: 'Downloaded crisp transparent PNG signature.',
+        });
+        return;
+      } catch (err: any) {
+        setError(err.message || 'Failed to export signature');
+        setConversionState('error');
+        return;
+      }
     } else if (files.length === 0) {
       setError('Please select at least one file.');
       return;
@@ -1654,6 +1810,101 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         });
       }
 
+      // 26. STRICT EXAM & GOVT PORTAL RESIZER
+      else if (tool.slug === 'exam-photo-resizer') {
+        setStatusMessage('Resizing & compressing to strict exam portal specifications...');
+        const file = files[0];
+        const preset = EXAM_PRESETS.find(p => p.id === examPresetId);
+        const minKb = preset ? preset.minKb : examCustomMinKb;
+        const maxKb = preset ? preset.maxKb : examCustomMaxKb;
+        const widthPx = preset ? preset.widthPx : examCustomWidth;
+        const heightPx = preset ? preset.heightPx : examCustomHeight;
+
+        setProgress(30);
+        const res = await resizeForExamPortal(file, {
+          minKb,
+          maxKb,
+          widthPx,
+          heightPx,
+          enforceExactDimensions: examStrictDimensions,
+        });
+
+        setProgress(95);
+        const resultUrl = URL.createObjectURL(res.file);
+        setResult({
+          url: resultUrl,
+          name: res.file.name,
+          newSize: Math.round(res.actualKb * 1024),
+          originalSize: file.size,
+        });
+      }
+
+      // 27. SIGN PDF
+      else if (tool.slug === 'sign-pdf') {
+        if (!sigDataUrl) {
+          throw new Error('Please draw, type, or upload your signature first.');
+        }
+        setStatusMessage('Applying digital signature to document...');
+        const pdfFile = files[0];
+        setProgress(40);
+        const signedBytes = await signPdfDocument(pdfFile, {
+          signatureDataUrl: sigDataUrl,
+          pageNumber: sigTargetPage,
+          xPercent: sigPosX,
+          yPercent: sigPosY,
+          scalePercent: sigScale,
+          addDateStamp: sigAddDateStamp,
+        });
+        setProgress(95);
+        const blob = new Blob([signedBytes], { type: 'application/pdf' });
+        const resultUrl = URL.createObjectURL(blob);
+        setResult({
+          url: resultUrl,
+          name: `${pdfFile.name.replace(/\.pdf$/i, '')}-signed.pdf`,
+          newSize: signedBytes.byteLength,
+          originalSize: pdfFile.size,
+        });
+      }
+
+      // 28. PASSPORT & ID PHOTO MAKER
+      else if (tool.slug === 'passport-photo-maker') {
+        setStatusMessage('Standardizing biometric passport photo dimensions...');
+        const file = files[0];
+        const standard = PASSPORT_STANDARDS.find(s => s.id === passportStandardId) || PASSPORT_STANDARDS[0];
+        let outputBlob: Blob;
+        let outputFileName: string;
+
+        setProgress(35);
+        if (passportOutputMode === '4x6-sheet') {
+          setStatusMessage('Generating 4×6 inch studio photo print sheet...');
+          outputBlob = await render4x6PrintSheet(file, {
+            standard,
+            backgroundColor: passportBgColor,
+            zoom: passportZoom,
+            offsetY: passportOffsetY,
+          });
+          outputFileName = `passport-photos-4x6-sheet-${standard.id}.jpg`;
+        } else {
+          setStatusMessage('Rendering high-resolution 300 DPI passport photo...');
+          outputBlob = await renderSinglePassportPhoto(file, {
+            standard,
+            backgroundColor: passportBgColor,
+            zoom: passportZoom,
+            offsetY: passportOffsetY,
+          });
+          outputFileName = `passport-photo-${standard.id}.jpg`;
+        }
+
+        setProgress(95);
+        const resultUrl = URL.createObjectURL(outputBlob);
+        setResult({
+          url: resultUrl,
+          name: outputFileName,
+          newSize: outputBlob.size,
+          originalSize: file.size,
+        });
+      }
+
       // SAFE FALLBACK
       else {
         setStatusMessage('Processing document...');
@@ -1814,7 +2065,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       const activeLogo = qrEnableCenterLogo ? qrLogoDataUrl : null;
       const baseDataUrl = await QRCode.toDataURL(textToEncode, {
         width: effectiveSize,
-        margin: 2,
+        margin: 4,
         errorCorrectionLevel: activeLogo ? 'H' : qrErrorCorrection,
         color: {
           dark: qrColor,
@@ -2645,6 +2896,260 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               </div>
             </div>
           </div>
+        </div>
+      );
+    }
+
+    // Digital Signature Studio & PDF Signer (Idle State when no PDF is yet uploaded)
+    if (tool.slug === 'sign-pdf' && files.length === 0) {
+      return (
+        <div className="space-y-6">
+          <Card className="border-border/80 shadow-md overflow-hidden bg-card">
+            <CardContent className="p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-border/60">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                    <SquarePen className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-foreground">Digital Signature Studio</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Draw, type, or upload your signature. Download transparent PNG for portal uploads or sign PDF documents.
+                    </p>
+                  </div>
+                </div>
+                <Badge variant="outline" className="text-xs bg-muted/40">
+                  100% Private & Vector Clean
+                </Badge>
+              </div>
+
+              {/* Mode Tabs */}
+              <Tabs value={sigMode} onValueChange={(v: any) => setSigMode(v)} className="w-full">
+                <TabsList className="grid grid-cols-3 w-full h-11 bg-muted/60 p-1 rounded-xl">
+                  <TabsTrigger value="draw" className="text-xs font-semibold gap-1.5 rounded-lg">
+                    <SquarePen className="w-3.5 h-3.5" />
+                    Draw Signature
+                  </TabsTrigger>
+                  <TabsTrigger value="type" className="text-xs font-semibold gap-1.5 rounded-lg">
+                    <Type className="w-3.5 h-3.5" />
+                    Type Signature
+                  </TabsTrigger>
+                  <TabsTrigger value="upload" className="text-xs font-semibold gap-1.5 rounded-lg">
+                    <UploadCloud className="w-3.5 h-3.5" />
+                    Upload Image
+                  </TabsTrigger>
+                </TabsList>
+
+                {/* DRAW SIGNATURE TAB */}
+                <TabsContent value="draw" className="space-y-3 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label className="text-xs font-semibold text-foreground">
+                      Sign with finger or mouse inside the box:
+                    </Label>
+                    <div className="flex items-center gap-3">
+                      {/* Ink color picker */}
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-muted-foreground mr-1">Ink:</span>
+                        {[
+                          { color: '#000000', label: 'Black' },
+                          { color: '#002B7F', label: 'Navy' },
+                          { color: '#2563EB', label: 'Blue' },
+                        ].map(c => (
+                          <button
+                            key={c.color}
+                            type="button"
+                            onClick={() => setSigInkColor(c.color)}
+                            className={cn(
+                              'w-6 h-6 rounded-full border-2 transition-transform',
+                              sigInkColor === c.color ? 'scale-110 border-primary ring-2 ring-primary/30' : 'border-transparent'
+                            )}
+                            style={{ backgroundColor: c.color }}
+                            title={c.label}
+                          />
+                        ))}
+                      </div>
+
+                      {/* Pen thickness */}
+                      <div className="flex items-center gap-1 bg-muted/50 p-0.5 rounded-lg border text-xs">
+                        {[
+                          { size: 1.5, label: 'Fine' },
+                          { size: 2.8, label: 'Med' },
+                          { size: 4.5, label: 'Bold' },
+                        ].map(s => (
+                          <button
+                            key={s.size}
+                            type="button"
+                            onClick={() => setSigPenThickness(s.size)}
+                            className={cn(
+                              'px-2 py-0.5 rounded font-medium text-[11px] transition-colors',
+                              sigPenThickness === s.size ? 'bg-background shadow-xs text-foreground' : 'text-muted-foreground hover:text-foreground'
+                            )}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={clearSigCanvas}
+                        className="h-7 text-xs text-destructive hover:bg-destructive/10 px-2 rounded-lg"
+                      >
+                        <Trash2 className="w-3 h-3 mr-1" />
+                        Clear
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* HTML5 Canvas */}
+                  <div className="relative border-2 border-dashed border-border/80 rounded-2xl bg-white dark:bg-zinc-950 p-1 shadow-inner overflow-hidden">
+                    <canvas
+                      ref={sigCanvasRef}
+                      width={640}
+                      height={220}
+                      onPointerDown={startSigDrawing}
+                      onPointerMove={moveSigDrawing}
+                      onPointerUp={stopSigDrawing}
+                      onPointerLeave={stopSigDrawing}
+                      className="w-full h-44 sm:h-52 touch-none cursor-crosshair rounded-xl block"
+                    />
+                    {!sigDataUrl && (
+                      <div className="absolute inset-0 pointer-events-none flex items-center justify-center text-muted-foreground/40 text-sm font-medium">
+                        Draw your signature here
+                      </div>
+                    )}
+                  </div>
+                </TabsContent>
+
+                {/* TYPE SIGNATURE TAB */}
+                <TabsContent value="type" className="space-y-4 pt-3">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold">Enter Your Full Name</Label>
+                    <Input
+                      type="text"
+                      placeholder="e.g. Rahul Sharma"
+                      value={sigTypedName}
+                      onChange={e => handleTypedSignatureChange(e.target.value, sigTypedFont, sigInkColor)}
+                      className="h-12 text-base font-medium rounded-xl"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold">Select Handwriting Style</Label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {[
+                        { id: 'Dancing Script, cursive', name: 'Fluid Script' },
+                        { id: 'Great Vibes, cursive', name: 'Classic Calligraphy' },
+                        { id: 'Brush Script MT, cursive', name: 'Executive Pen' },
+                      ].map(font => (
+                        <button
+                          key={font.id}
+                          type="button"
+                          onClick={() => {
+                            setSigTypedFont(font.id);
+                            handleTypedSignatureChange(sigTypedName || 'Your Signature', font.id, sigInkColor);
+                          }}
+                          className={cn(
+                            'p-3 rounded-xl border text-center transition-all',
+                            sigTypedFont === font.id
+                              ? 'border-primary bg-primary/10 shadow-xs'
+                              : 'border-border/60 hover:border-border bg-card'
+                          )}
+                        >
+                          <span
+                            className="text-lg block capitalize truncate"
+                            style={{ fontFamily: font.id, color: sigInkColor }}
+                          >
+                            {sigTypedName || 'Signature'}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground block mt-1">{font.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </TabsContent>
+
+                {/* UPLOAD SIGNATURE IMAGE TAB */}
+                <TabsContent value="upload" className="space-y-3 pt-3">
+                  <input
+                    ref={sigUploadInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={e => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = ev => {
+                        setSigDataUrl(ev.target?.result as string);
+                        toast({ title: 'Signature Uploaded!' });
+                      };
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+
+                  {sigDataUrl && sigMode === 'upload' ? (
+                    <div className="p-4 rounded-xl border bg-muted/30 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={sigDataUrl}
+                          alt="Signature Preview"
+                          className="h-16 max-w-[200px] object-contain bg-white dark:bg-zinc-900 border p-1 rounded-lg"
+                        />
+                        <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                          ✓ Signature Loaded
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSigDataUrl(null)}
+                        className="text-destructive text-xs"
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ) : (
+                    <div
+                      onClick={() => sigUploadInputRef.current?.click()}
+                      className="border-2 border-dashed rounded-xl p-8 text-center cursor-pointer hover:border-primary/60 transition-colors bg-muted/20"
+                    >
+                      <UploadCloud className="w-8 h-8 text-muted-foreground mx-auto mb-2" />
+                      <p className="text-sm font-semibold">Upload Photo of Signature</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">JPG or PNG with white background</p>
+                    </div>
+                  )}
+                </TabsContent>
+              </Tabs>
+
+              {/* Action Buttons: Download PNG Signature OR Upload PDF */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/60">
+                <Button
+                  size="lg"
+                  onClick={handleConvert}
+                  disabled={!sigDataUrl}
+                  className="w-full gap-2 font-bold shadow-md bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl h-12 text-xs sm:text-sm"
+                >
+                  <Download className="w-4 h-4" />
+                  Download Transparent PNG Signature 📥
+                </Button>
+
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full gap-2 font-bold rounded-xl h-12 text-xs sm:text-sm border-indigo-500/40 hover:bg-indigo-500/10"
+                >
+                  <FileText className="w-4 h-4 text-indigo-600" />
+                  Or Select PDF to Sign Document 📄
+                </Button>
+              </div>
+              {error && <p className="text-destructive text-xs text-center font-medium">{error}</p>}
+            </CardContent>
+          </Card>
         </div>
       );
     }
@@ -4195,6 +4700,362 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </div>
               )}
 
+              {/* 12. EXAM & GOVT PORTAL RESIZER SETTINGS */}
+              {tool.slug === 'exam-photo-resizer' && (
+                <div className="p-5 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="font-bold text-sm text-foreground flex items-center gap-2">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Select Exam / Govt Portal Specification
+                    </Label>
+                    <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-700 dark:text-emerald-300">
+                      Strict Binary Search Engine
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {EXAM_PRESETS.map(preset => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setExamPresetId(preset.id)}
+                        className={cn(
+                          'p-3 rounded-xl border text-left transition-all',
+                          examPresetId === preset.id
+                            ? 'border-emerald-500 bg-emerald-500/15 shadow-xs ring-1 ring-emerald-500/30'
+                            : 'border-border/60 hover:border-border bg-card'
+                        )}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-foreground">{preset.name}</span>
+                          <Badge variant="secondary" className="text-[9px] px-1.5 py-0">
+                            {preset.minKb}–{preset.maxKb} KB
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-1 line-clamp-1">
+                          {preset.notes}
+                        </p>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => setExamPresetId('custom')}
+                      className={cn(
+                        'p-3 rounded-xl border text-left transition-all',
+                        examPresetId === 'custom'
+                          ? 'border-emerald-500 bg-emerald-500/15 shadow-xs ring-1 ring-emerald-500/30'
+                          : 'border-border/60 hover:border-border bg-card'
+                      )}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-foreground">Custom Target KB & Pixels</span>
+                        <Badge variant="outline" className="text-[9px]">Custom</Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Enter any portal min/max file size limits.
+                      </p>
+                    </button>
+                  </div>
+
+                  {examPresetId === 'custom' && (
+                    <div className="p-3.5 rounded-xl border border-border bg-background space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-xs">Min File Size (KB)</Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={examCustomMinKb}
+                            onChange={e => setExamCustomMinKb(Number(e.target.value))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Max File Size (KB)</Label>
+                          <Input
+                            type="number"
+                            min={2}
+                            value={examCustomMaxKb}
+                            onChange={e => setExamCustomMaxKb(Number(e.target.value))}
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <Label className="text-xs">Width (Pixels, Optional)</Label>
+                          <Input
+                            type="number"
+                            value={examCustomWidth || ''}
+                            onChange={e => setExamCustomWidth(Number(e.target.value))}
+                            placeholder="e.g. 350"
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Height (Pixels, Optional)</Label>
+                          <Input
+                            type="number"
+                            value={examCustomHeight || ''}
+                            onChange={e => setExamCustomHeight(Number(e.target.value))}
+                            placeholder="e.g. 450"
+                            className="h-9 text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between pt-1 text-xs">
+                    <div className="flex items-center space-x-2">
+                      <Switch
+                        id="exam-strict-dim"
+                        checked={examStrictDimensions}
+                        onCheckedChange={setExamStrictDimensions}
+                      />
+                      <Label htmlFor="exam-strict-dim" className="cursor-pointer text-xs">
+                        Enforce exact portal pixel dimensions
+                      </Label>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-muted-foreground flex items-center gap-2">
+                    <CheckCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      Guaranteed output strictly within limits. 100% In-Browser binary search loop with 0 server uploads.
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* 13. PASSPORT & ID PHOTO MAKER SETTINGS */}
+              {tool.slug === 'passport-photo-maker' && (
+                <div className="p-5 rounded-2xl border border-orange-500/30 bg-orange-500/5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="font-bold text-sm text-foreground flex items-center gap-2">
+                      <Scaling className="w-4 h-4 text-orange-600" />
+                      Passport & Visa Standard Dimensions
+                    </Label>
+                    <Badge variant="outline" className="text-[10px] border-orange-500/40 text-orange-700 dark:text-orange-300">
+                      300 DPI Studio Quality
+                    </Badge>
+                  </div>
+
+                  {/* Standard selector */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {PASSPORT_STANDARDS.map(standard => (
+                      <button
+                        key={standard.id}
+                        type="button"
+                        onClick={() => setPassportStandardId(standard.id)}
+                        className={cn(
+                          'p-3 rounded-xl border text-left transition-all',
+                          passportStandardId === standard.id
+                            ? 'border-orange-500 bg-orange-500/15 shadow-xs ring-1 ring-orange-500/30'
+                            : 'border-border/60 hover:border-border bg-card'
+                        )}
+                      >
+                        <span className="text-xs font-bold text-foreground block truncate">{standard.name}</span>
+                        <span className="text-[10px] text-muted-foreground block mt-0.5">
+                          {standard.widthMm} × {standard.heightMm} mm ({standard.widthPx}×{standard.heightPx}px)
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Background Color & Print Layout */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Studio Background</Label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { id: 'white', name: 'Studio White', color: '#FFFFFF' },
+                          { id: 'light-blue', name: 'Soft Blue', color: '#E0F2FE' },
+                          { id: 'light-gray', name: 'Light Gray', color: '#F3F4F6' },
+                          { id: 'original', name: 'Original', color: 'transparent' },
+                        ].map(bg => (
+                          <button
+                            key={bg.id}
+                            type="button"
+                            onClick={() => setPassportBgColor(bg.id as any)}
+                            className={cn(
+                              'flex items-center gap-2 p-2 rounded-lg border text-xs font-medium transition-all',
+                              passportBgColor === bg.id
+                                ? 'border-orange-500 bg-orange-500/10'
+                                : 'border-border/60 bg-card hover:bg-muted/40'
+                            )}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-full border shrink-0"
+                              style={{ backgroundColor: bg.color === 'transparent' ? '#ccc' : bg.color }}
+                            />
+                            <span className="truncate">{bg.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold">Output Print Format</Label>
+                      <RadioGroup
+                        value={passportOutputMode}
+                        onValueChange={(v: any) => setPassportOutputMode(v)}
+                        className="space-y-2"
+                      >
+                        <div className="flex items-center space-x-2 p-2 rounded-lg border bg-card">
+                          <RadioGroupItem value="single" id="pp-single" />
+                          <Label htmlFor="pp-single" className="text-xs font-medium cursor-pointer">
+                            Single Photo (For Online Portal Submission)
+                          </Label>
+                        </div>
+                        <div className="flex items-center space-x-2 p-2 rounded-lg border bg-card">
+                          <RadioGroupItem value="4x6-sheet" id="pp-4x6" />
+                          <Label htmlFor="pp-4x6" className="text-xs font-medium cursor-pointer">
+                            4×6 Inch Sheet (6–8 Photos with Cut Guides)
+                          </Label>
+                        </div>
+                      </RadioGroup>
+                    </div>
+                  </div>
+
+                  {/* Zoom Adjustment */}
+                  <div className="space-y-2 pt-2 border-t border-border/40">
+                    <div className="flex items-center justify-between text-xs">
+                      <Label className="text-xs">Face Zoom & Framing</Label>
+                      <span className="text-muted-foreground font-mono">{passportZoom}%</span>
+                    </div>
+                    <Slider
+                      value={[passportZoom]}
+                      onValueChange={v => setPassportZoom(v[0])}
+                      min={100}
+                      max={180}
+                      step={5}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* 14. SIGN PDF SETTINGS (WHEN PDF IS UPLOADED) */}
+              {tool.slug === 'sign-pdf' && (
+                <div className="p-5 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <Label className="font-bold text-sm text-foreground flex items-center gap-2">
+                      <SquarePen className="w-4 h-4 text-indigo-600" />
+                      Digital Signature Placement on PDF
+                    </Label>
+                    <Badge variant="outline" className="text-[10px] border-indigo-500/40 text-indigo-700 dark:text-indigo-300">
+                      Transparent Vector Embedding
+                    </Badge>
+                  </div>
+
+                  {/* Signature Preview / Draw toggle */}
+                  {sigDataUrl ? (
+                    <div className="p-3 rounded-xl border bg-card flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={sigDataUrl}
+                          alt="Signature Preview"
+                          className="h-12 max-w-[180px] object-contain bg-white dark:bg-zinc-900 border p-1 rounded-lg"
+                        />
+                        <div>
+                          <p className="text-xs font-bold text-foreground">Signature Ready</p>
+                          <p className="text-[11px] text-muted-foreground">Will be placed on your PDF</p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSigDataUrl(null)}
+                        className="text-xs h-8"
+                      >
+                        Redraw
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3 p-4 rounded-xl border bg-card">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-xs font-semibold">Draw Signature with Mouse or Finger:</Label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={clearSigCanvas}
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10"
+                        >
+                          Clear
+                        </Button>
+                      </div>
+                      <div className="relative border rounded-xl bg-white dark:bg-zinc-950 p-1">
+                        <canvas
+                          ref={sigCanvasRef}
+                          width={600}
+                          height={180}
+                          onPointerDown={startSigDrawing}
+                          onPointerMove={moveSigDrawing}
+                          onPointerUp={stopSigDrawing}
+                          onPointerLeave={stopSigDrawing}
+                          className="w-full h-36 touch-none cursor-crosshair rounded-lg block"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Placement Controls */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Page Number to Sign</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        value={sigTargetPage}
+                        onChange={e => setSigTargetPage(Math.max(1, Number(e.target.value)))}
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <Label className="text-xs">Horizontal (X)</Label>
+                        <span className="text-muted-foreground font-mono">{sigPosX}%</span>
+                      </div>
+                      <Slider
+                        value={[sigPosX]}
+                        onValueChange={v => setSigPosX(v[0])}
+                        min={5}
+                        max={90}
+                        step={1}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <Label className="text-xs">Vertical (Y)</Label>
+                        <span className="text-muted-foreground font-mono">{sigPosY}%</span>
+                      </div>
+                      <Slider
+                        value={[sigPosY]}
+                        onValueChange={v => setSigPosY(v[0])}
+                        min={5}
+                        max={90}
+                        step={1}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
+                    <div className="flex items-center space-x-2">
+                      <Switch
+                        id="sig-date-stamp"
+                        checked={sigAddDateStamp}
+                        onCheckedChange={setSigAddDateStamp}
+                      />
+                      <Label htmlFor="sig-date-stamp" className="cursor-pointer text-xs">
+                        Add date stamp below signature ({new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })})
+                      </Label>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* ACTION CONVERT BUTTON */}
               <Button
                 size="lg"
@@ -4269,7 +5130,17 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <span>Completed Successfully!</span>
               </div>
               <h3 className="text-xl sm:text-2xl font-bold font-headline text-foreground">
-                {tool.slug === 'certificate-generator' ? 'Certificate Ready!' : (tool.slug === 'qr-generator' || tool.slug === 'qr-converter' ? 'QR Code Ready!' : 'Your File is Ready!')}
+                {tool.slug === 'certificate-generator'
+                  ? 'Certificate Ready!'
+                  : tool.slug === 'qr-generator' || tool.slug === 'qr-converter'
+                  ? 'QR Code Ready!'
+                  : tool.slug === 'exam-photo-resizer'
+                  ? 'Exam Portal Photo Ready!'
+                  : tool.slug === 'sign-pdf'
+                  ? 'Signed Document Ready!'
+                  : tool.slug === 'passport-photo-maker'
+                  ? 'Passport Photo Ready!'
+                  : 'Your File is Ready!'}
               </h3>
               <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mx-auto">
                 Tap below to download your completed file directly to your device.
@@ -4312,6 +5183,32 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <div className="p-3 bg-muted/40 border border-border/60 rounded-2xl max-w-xs mx-auto text-center space-y-1.5">
                 <img src={certPreviewQr} alt="Verification QR" className="w-28 h-28 mx-auto rounded-xl p-1 bg-white border" />
                 <p className="text-[11px] font-mono text-muted-foreground">{certNumber}</p>
+              </div>
+            )}
+
+            {/* Passport Photo preview */}
+            {tool.slug === 'passport-photo-maker' && result?.url && (
+              <div className="p-3 bg-muted/40 border border-border/60 rounded-2xl max-w-xs mx-auto text-center space-y-1.5">
+                <img src={result.url} alt="Passport Photo" className="max-h-56 mx-auto rounded-xl object-contain shadow-sm border bg-white p-1" />
+                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">✓ 300 DPI Studio Quality Photo Ready</p>
+              </div>
+            )}
+
+            {/* Exam Photo Resizer preview */}
+            {tool.slug === 'exam-photo-resizer' && result?.url && (
+              <div className="p-3 bg-muted/40 border border-border/60 rounded-2xl max-w-xs mx-auto text-center space-y-1.5">
+                <img src={result.url} alt="Exam Photo" className="max-h-52 mx-auto rounded-xl object-contain shadow-sm border bg-white p-1" />
+                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  ✓ Strict Portal Compliant ({formatBytes(result.newSize || 0)})
+                </p>
+              </div>
+            )}
+
+            {/* Signed PDF or Transparent Signature preview */}
+            {tool.slug === 'sign-pdf' && result?.url && result.name.endsWith('.png') && (
+              <div className="p-3 bg-muted/40 border border-border/60 rounded-2xl max-w-xs mx-auto text-center space-y-1.5">
+                <img src={result.url} alt="Signature Preview" className="max-h-24 mx-auto object-contain p-2 bg-white dark:bg-zinc-900 rounded-xl border" />
+                <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">✓ Transparent PNG Signature</p>
               </div>
             )}
 

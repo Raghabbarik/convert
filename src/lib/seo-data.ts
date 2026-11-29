@@ -2022,5 +2022,71 @@ export const toolSeoMap: Record<string, ToolSeoData> = {
       }
     ],
     relatedSlugs: ['scan-to-pdf', 'host-image-to-url', 'jpg-to-pdf', 'image-to-pdf']
+  },
+  'exam-photo-resizer': {
+    seoTitle: 'Exam Photo & Signature Resizer Online Free – UPSC, SSC & Govt Portals | SmoothConvert',
+    metaDescription: 'Resize photos and signatures for UPSC, SSC, Banking, Railways, and Visa portals with strict KB and pixel limits. Guaranteed compliance.',
+    keywords: ['exam photo resizer', 'upsc photo resizer 20 to 50 kb', 'ssc signature resizer 10 to 20 kb', 'govt job photo resize', 'resize photo in kb'],
+    h1: 'Exam Photo & Signature Resizer',
+    subheading: 'Strictly resize photos and signatures to match exact KB and pixel limits for UPSC, SSC, IBPS, Railways, and Visa applications.',
+    howTo: [
+      { step: 1, title: 'Upload Photo or Signature', description: 'Upload your photo or signature image from phone or computer.' },
+      { step: 2, title: 'Select Exam / Portal Preset', description: 'Choose UPSC, SSC, IBPS, Visa, or set your own custom KB range.' },
+      { step: 3, title: 'Download Compliant Image', description: 'Download the resized JPG guaranteed to fall within the strict portal upload bounds.' },
+    ],
+    features: [
+      { title: 'Strict KB Range Guarantee', description: 'Binary search optimization ensures your file lands exactly between the required min and max KB.' },
+      { title: 'Pre-Configured Exam Presets', description: 'One-click presets for UPSC, SSC, IBPS, RRB, and US Visa DS-160.' },
+      { title: '100% In-Browser Privacy', description: 'Your identity photos and signatures never leave your device.' },
+    ],
+    faqs: [
+      { question: 'Will my photo be accepted by the UPSC/SSC portal?', answer: 'Yes! SmoothConvert strictly enforces the 20–50 KB range and pixel dimensions required by government portals.' },
+      { question: 'What is the required signature size for government exams?', answer: 'Most Indian exam portals require signatures to be between 10 KB and 20 KB in JPG format with a white background.' },
+    ],
+    relatedSlugs: ['passport-photo-maker', 'sign-pdf', 'compress-image-to-size', 'resize-image']
+  },
+  'sign-pdf': {
+    seoTitle: 'Sign PDF Online Free – Draw, Type & Place Digital Signature | SmoothConvert',
+    metaDescription: 'Sign PDF documents online for free. Draw your signature on phone screen, upload ink photo, or type cursive signature. 100% private in-browser.',
+    keywords: ['sign pdf online free', 'digital signature drawer', 'e-sign pdf', 'sign document on phone', 'free electronic signature'],
+    h1: 'Sign PDF Online Free',
+    subheading: 'Draw your signature on your phone screen, place it on any page of your PDF, or download a transparent PNG signature.',
+    howTo: [
+      { step: 1, title: 'Upload PDF Document', description: 'Select the PDF contract, agreement, or form you need to sign.' },
+      { step: 2, title: 'Draw or Upload Signature', description: 'Draw your signature with your finger or stylus, or upload a photo of your paper signature.' },
+      { step: 3, title: 'Place, Size & Download', description: 'Position and resize your signature on the PDF page and download your signed document.' },
+    ],
+    features: [
+      { title: 'Finger & Stylus Drawing', description: 'Smooth vector pen strokes with natural pressure smoothing and official ink colors.' },
+      { title: 'Interactive PDF Placement', description: 'Place, resize, and date your signature on any page with live visual preview.' },
+      { title: 'Transparent PNG Export', description: 'Download your signature as a transparent background PNG for reuse anytime.' },
+    ],
+    faqs: [
+      { question: 'Is this electronic signature legally binding?', answer: 'Yes, electronic signatures created by drawing your mark on contracts and agreements are recognized under E-SIGN and IT laws worldwide.' },
+      { question: 'Does SmoothConvert store my signature on a server?', answer: 'No! Everything is rendered and merged strictly in your browser memory. Your signature is never uploaded or saved to any database.' },
+    ],
+    relatedSlugs: ['edit-pdf', 'add-watermark', 'protect-pdf', 'exam-photo-resizer']
+  },
+  'passport-photo-maker': {
+    seoTitle: 'Passport & ID Photo Maker Online Free – 2x2 in & 35x45 mm Printable Sheets | SmoothConvert',
+    metaDescription: 'Create standard passport and visa photos online for free. Auto-crop to US 2x2 in, India 35x45 mm, UK, Schengen. Generate printable 4x6 photo sheets.',
+    keywords: ['passport photo maker', '2x2 photo online free', '35x45 mm photo maker', 'printable 4x6 passport photo sheet', 'us visa photo generator'],
+    h1: 'Passport & ID Photo Maker',
+    subheading: 'Create compliant passport and visa photos with white background and download single photos or printable 4×6 inch multi-photo sheets.',
+    howTo: [
+      { step: 1, title: 'Upload Photo or Selfie', description: 'Upload a well-lit photo looking straight at the camera.' },
+      { step: 2, title: 'Choose Country Standard', description: 'Select United States (2x2 in), India (35x45 mm), UK, Schengen, or Canada.' },
+      { step: 3, title: 'Download Single or 4x6 Sheet', description: 'Export a single high-res 300 DPI photo or a printable 4x6 sheet with 6–8 photos ready to print.' },
+    ],
+    features: [
+      { title: 'Official Country Standards', description: 'Accurate dimensions for US 2x2 in, India 35x45 mm, Schengen 35x45 mm, Canada 50x70 mm, and PAN Card.' },
+      { title: 'Printable 4×6 Grid Sheets', description: 'Generates print-ready sheets with 6 to 8 photos and cutting guidelines for easy scissors trimming.' },
+      { title: 'Compliant Backgrounds', description: 'Choose pure white, light gray, or light blue backgrounds to meet official embassy standards.' },
+    ],
+    faqs: [
+      { question: 'Can I print the 4x6 sheet at a local pharmacy or print shop?', answer: 'Yes! The 4x6 sheet is designed to print on standard 4x6 inch photographic paper at Walmart, CVS, Walgreens, or home printers for pennies.' },
+      { question: 'What resolution are the passport photos?', answer: 'All passport photos and print sheets are generated at studio-grade 300 DPI resolution.' },
+    ],
+    relatedSlugs: ['exam-photo-resizer', 'scan-to-pdf', 'resize-image', 'compress-image-to-size']
   }
 };

@@ -1208,3 +1208,73 @@ export async function convertPowerpointToPdf(
   if (onProgress) onProgress(100);
   return result;
 }
+
+/**
+ * Sign PDF Document: Places transparent digital signature PNG and optional date stamp
+ * onto specific page and coordinates of the PDF.
+ */
+export async function signPdfDocument(
+  file: File,
+  signatureDataUrl: string,
+  options: {
+    pageNumber: number; // 1-based
+    xPercent: number;   // 0 to 100
+    yPercent: number;   // 0 to 100
+    widthPercent?: number; // width relative to page (default: 25%)
+    dateStamp?: string;
+  },
+  onProgress?: (percent: number) => void
+): Promise<Uint8Array> {
+  if (onProgress) onProgress(15);
+  const pdfBytes = await file.arrayBuffer();
+  const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+  if (onProgress) onProgress(40);
+
+  // Convert transparent signature dataUrl to bytes
+  const base64Data = signatureDataUrl.split(',')[1];
+  const binaryString = atob(base64Data);
+  const sigBytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    sigBytes[i] = binaryString.charCodeAt(i);
+  }
+
+  const embeddedSig = await pdfDoc.embedPng(sigBytes);
+  const pages = pdfDoc.getPages();
+  const targetIndex = Math.max(0, Math.min(pages.length - 1, options.pageNumber - 1));
+  const page = pages[targetIndex];
+  const { width: pageWidth, height: pageHeight } = page.getSize();
+
+  // Compute signature dimensions preserving aspect ratio
+  const sigAspect = embeddedSig.width / embeddedSig.height;
+  const drawWidth = (pageWidth * (options.widthPercent || 25)) / 100;
+  const drawHeight = drawWidth / sigAspect;
+
+  // In PDF coordinates, origin (0,0) is bottom-left
+  const x = (options.xPercent / 100) * pageWidth;
+  const y = ((100 - options.yPercent) / 100) * pageHeight - drawHeight;
+
+  page.drawImage(embeddedSig, {
+    x: Math.max(0, Math.min(pageWidth - drawWidth, x)),
+    y: Math.max(0, Math.min(pageHeight - drawHeight, y)),
+    width: drawWidth,
+    height: drawHeight,
+  });
+
+  // Optional date stamp text underneath signature
+  if (options.dateStamp) {
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const dateText = sanitizeTextForPdf(`Signed: ${options.dateStamp}`);
+    page.drawText(dateText, {
+      x: Math.max(0, x),
+      y: Math.max(5, y - 12),
+      size: 9,
+      font,
+      color: rgb(0.3, 0.3, 0.3),
+    });
+  }
+
+  if (onProgress) onProgress(85);
+  const result = await pdfDoc.save({ useObjectStreams: true });
+  if (onProgress) onProgress(100);
+  return result;
+}
