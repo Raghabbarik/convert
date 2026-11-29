@@ -260,7 +260,10 @@ export function Header({ onSearchChange }: HeaderProps) {
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-[78%] max-w-[320px] p-4 flex flex-col gap-4 overflow-y-auto">
+            <SheetContent
+              side="right"
+              className="w-[78%] max-w-[320px] p-4 flex flex-col gap-4 overflow-y-auto rounded-l-[28px] sm:rounded-l-[32px] border-l border-border/80 shadow-2xl bg-background"
+            >
               <SheetHeader className="text-left pb-3 border-b border-border/80 pr-6">
                 <SheetTitle className="flex items-center gap-2 text-base font-extrabold tracking-tight">
                   <BrandLogo size={28} className="w-7 h-7 shadow-xs shadow-primary/20" />
