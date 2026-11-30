@@ -2578,11 +2578,61 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                             </div>
                           </div>
                         ) : qrSupabaseError ? (
-                          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs space-y-1">
-                            <p className="font-semibold text-[11px]">Notice: Supabase Bucket Setup</p>
-                            <p className="text-[10px] leading-relaxed">
-                              {qrSupabaseError}
+                          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-xs space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <p className="font-bold text-xs flex items-center gap-1.5 text-amber-900 dark:text-amber-100">
+                                <span>⚠️ Supabase Storage Bucket Setup Required</span>
+                              </p>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  if (qrUploadedFile) handleQrFileUpload(qrUploadedFile);
+                                }}
+                                disabled={qrIsUploadingSupabase}
+                                className="h-7 text-[11px] px-2.5 rounded-lg border-amber-500/40 hover:bg-amber-500/20"
+                              >
+                                {qrIsUploadingSupabase ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin mr-1" /> Retrying...
+                                  </>
+                                ) : (
+                                  'Retry Upload ↻'
+                                )}
+                              </Button>
+                            </div>
+                            <p className="text-[11px] leading-relaxed">
+                              Bucket <code className="font-mono bg-amber-500/20 px-1 py-0.5 rounded text-amber-950 dark:text-amber-100 font-bold">qr-files</code> was not found in your Supabase project. To enable public cloud links for QR codes:
                             </p>
+                            <ol className="text-[11px] space-y-1 pl-4 list-decimal text-muted-foreground dark:text-amber-200/90">
+                              <li>Open the Supabase Storage Dashboard below</li>
+                              <li>Click <strong>New bucket</strong> and name it: <code className="font-mono font-bold text-foreground">qr-files</code></li>
+                              <li>Toggle <strong>Public bucket</strong> to <strong className="text-emerald-600 dark:text-emerald-400">ON</strong>, then save!</li>
+                            </ol>
+                            <div className="flex items-center gap-2 pt-1 flex-wrap">
+                              <a
+                                href="https://supabase.com/dashboard/project/noiqfstrwwtgblyitsgo/storage/buckets"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[11px] transition-colors shadow-xs"
+                              >
+                                <ExternalLink className="w-3 h-3" /> Open Supabase Storage ↗
+                              </a>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  const sql = `-- Run this in Supabase SQL Editor: https://supabase.com/dashboard/project/noiqfstrwwtgblyitsgo/sql/new\ninsert into storage.buckets (id, name, public)\nvalues ('qr-files', 'qr-files', true)\non conflict (id) do update set public = true;\n\ncreate policy "Public Access" on storage.objects for insert with check (bucket_id = 'qr-files');\ncreate policy "Public Read" on storage.objects for select using (bucket_id = 'qr-files');`;
+                                  navigator.clipboard.writeText(sql);
+                                  toast({ title: 'Setup SQL copied!', description: 'Paste and run in Supabase SQL Editor.' });
+                                }}
+                                className="h-7 text-[11px] px-2 text-muted-foreground hover:text-foreground"
+                              >
+                                <Copy className="w-3 h-3 mr-1" /> Copy 1-Click SQL
+                              </Button>
+                            </div>
                           </div>
                         ) : null}
 
