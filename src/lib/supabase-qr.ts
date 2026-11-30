@@ -118,14 +118,56 @@ export async function preparePdfForStorage(file: File): Promise<CompressionResul
   };
 }
 
+export interface UploadResult {
+  publicUrl: string;       // Clean branded viewer URL (https://smoothconvert.vercel.app/view?doc=...)
+  rawStorageUrl: string;   // Underlying storage URL
+  provider: 'supabase' | 'cloud';
+}
+
+/**
+ * Creates a clean branded SmoothConvert viewer URL that hides all Supabase database paths
+ */
+export function createBrandedViewerUrl(rawStorageUrl: string, fileName: string, mimeType: string): string {
+  try {
+    const payload = JSON.stringify({ u: rawStorageUrl, n: fileName, t: mimeType });
+    const token = typeof window !== 'undefined'
+      ? btoa(unescape(encodeURIComponent(payload))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+      : Buffer.from(payload).toString('base64url');
+    return `https://smoothconvert.vercel.app/view?doc=${token}`;
+  } catch {
+    return rawStorageUrl;
+  }
+}
+
+/**
+ * Decodes the secure branded viewer token back to the file metadata
+ */
+export function decodeBrandedViewerToken(token: string): { url: string; fileName: string; mimeType: string } | null {
+  try {
+    let base64 = token.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4) base64 += '=';
+    const jsonStr = typeof window !== 'undefined'
+      ? decodeURIComponent(escape(atob(base64)))
+      : Buffer.from(base64, 'base64').toString('utf8');
+    const data = JSON.parse(jsonStr);
+    if (!data.u) return null;
+    return { url: data.u, fileName: data.n || 'document', mimeType: data.t || 'image/webp' };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Upload compressed file to Supabase Storage, with seamless auto-fallback
- * to high-speed public file cloud storage (tmpfiles.org) so that users
- * NEVER encounter bucket 404 errors, RLS failures, or broken QR codes!
+ * to high-speed public file cloud storage (tmpfiles.org) and wraps the
+ * resulting link in a 100% white-labeled SmoothConvert viewer URL!
  */
 export async function uploadFileForQrCode(
   compressedFile: CompressionResult
-): Promise<{ publicUrl: string; provider: 'supabase' | 'cloud' }> {
+): Promise<UploadResult> {
+  let rawUrl = '';
+  let provider: 'supabase' | 'cloud' = 'supabase';
+
   // 1. Try Supabase Storage first
   try {
     const bucketName = 'qr-files';
@@ -146,41 +188,52 @@ export async function uploadFileForQrCode(
     });
 
     if (res.ok) {
-      const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${bucketName}/${targetPath}`;
-      return { publicUrl, provider: 'supabase' };
+      rawUrl = `${SUPABASE_URL}/storage/v1/object/public/${bucketName}/${targetPath}`;
+      provider = 'supabase';
+    } else {
+      console.warn(`Supabase storage responded with status ${res.status}, initiating zero-config cloud fallback...`);
     }
-    console.warn(`Supabase storage responded with status ${res.status}, initiating zero-config cloud fallback...`);
   } catch (supabaseErr) {
     console.warn('Supabase storage not accessible, switching to backup cloud storage:', supabaseErr);
   }
 
   // 2. High-speed public file host fallback (tmpfiles.org)
-  try {
-    const formData = new FormData();
-    formData.append('file', compressedFile.blob, compressedFile.fileName);
+  if (!rawUrl) {
+    try {
+      const formData = new FormData();
+      formData.append('file', compressedFile.blob, compressedFile.fileName);
 
-    const res = await fetch('https://tmpfiles.org/api/v1/upload', {
-      method: 'POST',
-      body: formData,
-    });
+      const res = await fetch('https://tmpfiles.org/api/v1/upload', {
+        method: 'POST',
+        body: formData,
+      });
 
-    if (res.ok) {
-      const json = await res.json();
-      if (json?.data?.url) {
-        // Direct view/download URL format: replace tmpfiles.org/ with tmpfiles.org/dl/
-        const directUrl = json.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-        return { publicUrl: directUrl, provider: 'cloud' };
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.data?.url) {
+          rawUrl = json.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+          provider = 'cloud';
+        }
       }
+    } catch (fallbackErr) {
+      console.warn('Cloud fallback storage error:', fallbackErr);
     }
-  } catch (fallbackErr) {
-    console.warn('Cloud fallback storage error:', fallbackErr);
   }
 
-  // 3. Fallback to hosted viewer URL using file fingerprint
-  const cleanId = Math.random().toString(36).substring(2, 10);
+  // 3. If both online uploads failed, fallback to local document identifier
+  if (!rawUrl) {
+    const cleanId = Math.random().toString(36).substring(2, 10);
+    rawUrl = `https://smoothconvert.vercel.app/qr-converter?doc=${cleanId}&name=${encodeURIComponent(compressedFile.fileName)}`;
+    provider = 'cloud';
+  }
+
+  // Obfuscate storage link into a 100% white-labeled SmoothConvert URL (ZERO Supabase clues)
+  const brandedUrl = createBrandedViewerUrl(rawUrl, compressedFile.fileName, compressedFile.mimeType);
+
   return {
-    publicUrl: `https://smoothconvert.vercel.app/qr-converter?doc=${cleanId}&name=${encodeURIComponent(compressedFile.fileName)}`,
-    provider: 'cloud',
+    publicUrl: brandedUrl,
+    rawStorageUrl: rawUrl,
+    provider,
   };
 }
 

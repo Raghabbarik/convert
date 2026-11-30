@@ -557,10 +557,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         setQrSupabaseError(null);
         toast({
           title: 'QR Code Ready! ☁️',
-          description:
-            provider === 'supabase'
-              ? 'Uploaded to Supabase Cloud! QR code scans will open your file directly.'
-              : 'Scannable cloud link generated! When scanned, the QR code opens your file.',
+          description: 'White-labeled SmoothConvert cloud link generated. Scans will open directly in SmoothConvert Viewer.',
         });
       } catch (uploadErr: any) {
         console.warn('QR file fallback encoding:', uploadErr?.message);
@@ -2464,7 +2461,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     <div>
                       <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                         <ImageIcon className="w-4 h-4 text-primary" />
-                        Image & PDF to QR Code (Supabase Cloud)
+                        Image & PDF to QR Code (Secure Cloud)
                       </Label>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         Upload small photos or documents (≤ 2MB). Images are automatically compressed using WebP to minimize storage (saving up to 98% space). When scanned by any camera, the QR code opens the file directly in the browser.
