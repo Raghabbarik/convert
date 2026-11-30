@@ -123,6 +123,7 @@ import {
 } from '@/lib/image-engine';
 
 import { PdfPageGrid, type PageGridItem } from '@/components/pdf-page-grid';
+import { PdfTextEditor } from '@/components/pdf-text-editor';
 import { CameraScanner } from '@/components/camera-scanner';
 import { enhanceDocumentFile, type DocumentScanFilter } from '@/lib/document-enhancer';
 import { getTransferredFile } from '@/lib/file-transfer-store';
@@ -557,7 +558,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
   // Helper tool slug checkers
   const isMultiFile = tool.slug === 'merge-pdf' || tool.slug === 'jpg-to-pdf' || tool.slug === 'image-to-pdf';
-  const isVisualPdfTool = ['split-pdf', 'remove-pages', 'extract-pages', 'organize-pdf', 'rotate-pdf', 'edit-pdf'].includes(tool.slug);
+  const isVisualPdfTool = ['split-pdf', 'remove-pages', 'extract-pages', 'organize-pdf', 'rotate-pdf'].includes(tool.slug);
 
   // Native Android permissions initialization
   useEffect(() => {
@@ -646,7 +647,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   useEffect(() => {
     let isCancelled = false;
 
-    if (files.length > 0 && ['add-watermark', 'add-page-numbers', 'edit-pdf'].includes(tool.slug)) {
+    if (files.length > 0 && ['add-watermark', 'add-page-numbers'].includes(tool.slug)) {
       const file = files[0];
       setIsLoadingDocPreview(true);
 
@@ -3791,167 +3792,29 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </div>
               )}
 
-              {/* Live Preview for Edit PDF with Text */}
-              {tool.slug === 'edit-pdf' && (
-                <div className="p-4 sm:p-5 rounded-2xl border-2 border-primary/20 bg-muted/20 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Label className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
-                        <Eye className="w-4 h-4" />
-                        Live PDF Document Preview
-                      </Label>
-                      <span className="text-[10px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold">
-                        Interactive
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {/* Page Switcher */}
-                      {pdfTotalPages > 1 && (
-                        <div className="flex items-center gap-1 bg-card border border-border/80 px-2 py-1 rounded-xl shadow-xs">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={editPageNumber <= 1}
-                            onClick={() => setEditPageNumber(p => Math.max(1, p - 1))}
-                            className="h-6 w-6 p-0"
-                            title="Previous Page"
-                          >
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                          </Button>
-                          <span className="text-xs font-semibold px-1">
-                            Page {editPageNumber} of {pdfTotalPages}
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            disabled={editPageNumber >= pdfTotalPages}
-                            onClick={() => setEditPageNumber(p => Math.min(pdfTotalPages, p + 1))}
-                            className="h-6 w-6 p-0"
-                            title="Next Page"
-                          >
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      )}
-
-                      {/* Add Text Area Button */}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={addAnnotation}
-                        className="h-8 gap-1.5 text-xs font-semibold bg-card hover:bg-muted border-primary/40 text-primary rounded-xl"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Text</span>
-                      </Button>
-                    </div>
-                  </div>
-
-                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <span>💡 Click anywhere on the actual document to place or move the text box. Type directly in the box to edit.</span>
-                  </p>
-
-                  {/* Real PDF Page Render Container */}
-                  <div
-                    onClick={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      const clickX = e.clientX - rect.left;
-                      const clickY = e.clientY - rect.top;
-                      const xPct = Math.max(2, Math.min(80, Math.round((clickX / rect.width) * 100)));
-                      const yPct = Math.max(5, Math.min(95, Math.round((1 - (clickY / rect.height)) * 100)));
-
-                      if (activeAnnotation) {
-                        updateActiveAnnotation({ xPercent: xPct, yPercent: yPct, pageNumber: editPageNumber });
-                      } else {
-                        addAnnotation();
-                      }
+              {/* Scan & Layer Interactive PDF Text Editor */}
+              {tool.slug === 'edit-pdf' && files.length > 0 && (
+                <div className="w-full">
+                  <PdfTextEditor
+                    file={files[0]}
+                    onSave={(editedBytes, outName) => {
+                      const blob = new Blob([editedBytes], { type: 'application/pdf' });
+                      const resultUrl = URL.createObjectURL(blob);
+                      setResult({
+                        url: resultUrl,
+                        name: outName,
+                        directDownloadUrl: resultUrl,
+                        directDownloadName: outName,
+                        newSize: editedBytes.byteLength,
+                      });
+                      setIsProcessing(false);
+                      setStatusMessage('Successfully saved edited PDF!');
                     }}
-                    className="relative mx-auto rounded-xl border-2 border-border/80 bg-white dark:bg-zinc-950 shadow-md overflow-hidden cursor-crosshair select-none max-w-lg min-h-[380px] flex items-center justify-center"
-                  >
-                    {isLoadingDocPreview ? (
-                      <div className="flex flex-col items-center justify-center p-12 text-muted-foreground gap-2">
-                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                        <span className="text-xs font-medium">Rendering actual PDF page {editPageNumber}...</span>
-                      </div>
-                    ) : docPreviewUrl ? (
-                      <div className="relative w-full">
-                        <img
-                          src={docPreviewUrl}
-                          alt={`PDF Page ${editPageNumber}`}
-                          className="w-full h-auto block object-contain pointer-events-none select-none"
-                        />
-
-                        {/* Interactive Text Annotations Overlay */}
-                        {editAnnotations
-                          .filter(ann => ann.pageNumber === editPageNumber)
-                          .map((ann) => {
-                            const isActive = ann.id === activeAnnotationId;
-                            return (
-                              <div
-                                key={ann.id}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActiveAnnotationId(ann.id);
-                                }}
-                                className={cn(
-                                  'absolute px-2 py-1 rounded cursor-move transition-all flex items-center gap-1 group font-medium',
-                                  ann.hasBackground
-                                    ? 'bg-white text-black border border-gray-300 shadow-sm'
-                                    : 'hover:bg-black/5 dark:hover:bg-white/10',
-                                  isActive ? 'ring-2 ring-primary ring-offset-1 z-20 shadow-md' : 'z-10 opacity-90'
-                                )}
-                                style={{
-                                  left: `${ann.xPercent}%`,
-                                  top: `${100 - ann.yPercent}%`,
-                                  color: `rgb(${ann.color.r}, ${ann.color.g}, ${ann.color.b})`,
-                                  fontSize: `${Math.max(10, Math.round(ann.fontSize / 1.35))}px`,
-                                }}
-                              >
-                                <input
-                                  type="text"
-                                  value={ann.text}
-                                  placeholder="Type text here..."
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setEditAnnotations(prev =>
-                                      prev.map(a => a.id === ann.id ? { ...a, text: val } : a)
-                                    );
-                                  }}
-                                  className="bg-transparent border-none outline-none font-medium min-w-[70px] max-w-[220px]"
-                                  style={{
-                                    color: `rgb(${ann.color.r}, ${ann.color.g}, ${ann.color.b})`,
-                                    fontSize: `${Math.max(10, Math.round(ann.fontSize / 1.35))}px`,
-                                  }}
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-
-                                {isActive && editAnnotations.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      removeAnnotation(ann.id);
-                                    }}
-                                    className="w-4 h-4 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center text-[10px] ml-1 shrink-0 shadow"
-                                    title="Delete this text area"
-                                  >
-                                    ×
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                      </div>
-                    ) : (
-                      <div className="p-8 text-center text-xs text-muted-foreground">
-                        Upload a PDF document to preview and edit text.
-                      </div>
-                    )}
-                  </div>
+                    onCancel={() => {
+                      setFiles([]);
+                      setResult(null);
+                    }}
+                  />
                 </div>
               )}
 
@@ -4118,159 +3981,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </div>
               )}
 
-              {/* 2. EDIT PDF WITH TEXT SETTINGS */}
-              {tool.slug === 'edit-pdf' && (
-                <div className="p-4 sm:p-5 rounded-2xl border border-border bg-muted/20 space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b">
-                    <h4 className="font-semibold text-sm flex items-center gap-2">
-                      <SquarePen className="w-4 h-4 text-primary" />
-                      Text Box Controls
-                    </h4>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={addAnnotation}
-                      className="h-7 text-xs gap-1 font-medium rounded-lg"
-                    >
-                      <Plus className="w-3 h-3" />
-                      Add Another Text Area
-                    </Button>
-                  </div>
 
-                  {/* Tabs for Multiple Text Areas */}
-                  {editAnnotations.length > 1 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-                      {editAnnotations.map((ann, idx) => (
-                        <Button
-                          key={ann.id}
-                          type="button"
-                          size="sm"
-                          variant={ann.id === activeAnnotationId ? 'default' : 'outline'}
-                          onClick={() => {
-                            setActiveAnnotationId(ann.id);
-                            setEditPageNumber(ann.pageNumber);
-                          }}
-                          className="text-xs h-7 px-2.5 shrink-0 rounded-lg font-medium"
-                        >
-                          Text {idx + 1}: &quot;{(ann.text || 'Empty').substring(0, 10)}&quot;
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Active Annotation Editor */}
-                  {activeAnnotation && (
-                    <div className="space-y-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <Label className="text-xs font-medium">Text Content</Label>
-                          {editAnnotations.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => removeAnnotation(activeAnnotation.id)}
-                              className="text-[11px] text-destructive hover:underline flex items-center gap-1"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                              Remove this text area
-                            </button>
-                          )}
-                        </div>
-                        <Input
-                          value={activeAnnotation.text}
-                          onChange={e => updateActiveAnnotation({ text: e.target.value })}
-                          placeholder="Type text to place on the document..."
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-xs font-medium">Quick Placement</Label>
-                          <div className="grid grid-cols-3 gap-1.5 text-xs">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => updateActiveAnnotation({ xPercent: 10, yPercent: 92, pageNumber: editPageNumber })}
-                              className="text-xs h-8"
-                            >
-                              Header
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => updateActiveAnnotation({ xPercent: 30, yPercent: 50, pageNumber: editPageNumber })}
-                              className="text-xs h-8"
-                            >
-                              Center
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => updateActiveAnnotation({ xPercent: 10, yPercent: 6, pageNumber: editPageNumber })}
-                              className="text-xs h-8"
-                            >
-                              Footer
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1">
-                          <Label className="text-xs font-medium">Font Size: {activeAnnotation.fontSize}pt</Label>
-                          <Slider
-                            value={[activeAnnotation.fontSize]}
-                            onValueChange={v => updateActiveAnnotation({ fontSize: v[0] })}
-                            min={10}
-                            max={48}
-                            step={2}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
-                        <div className="flex items-center gap-2">
-                          <Label className="text-xs font-medium">Color:</Label>
-                          {[
-                            { r: 0, g: 0, b: 0, bg: 'bg-black', title: 'Black' },
-                            { r: 37, g: 99, b: 235, bg: 'bg-blue-600', title: 'Blue' },
-                            { r: 220, g: 38, b: 38, bg: 'bg-red-600', title: 'Red' },
-                            { r: 22, g: 163, b: 74, bg: 'bg-green-600', title: 'Green' },
-                            { r: 147, g: 51, b: 234, bg: 'bg-purple-600', title: 'Purple' },
-                          ].map(c => (
-                            <button
-                              key={c.title}
-                              type="button"
-                              onClick={() => updateActiveAnnotation({ color: { r: c.r, g: c.g, b: c.b } })}
-                              className={cn(
-                                'w-6 h-6 rounded-full border border-gray-400 shadow-xs transition-transform',
-                                c.bg,
-                                activeAnnotation.color.r === c.r &&
-                                activeAnnotation.color.g === c.g &&
-                                activeAnnotation.color.b === c.b &&
-                                'scale-125 ring-2 ring-primary ring-offset-1'
-                              )}
-                              title={c.title}
-                            />
-                          ))}
-                        </div>
-
-                        <div className="flex items-center space-x-2">
-                          <Switch
-                            id="edit-bg"
-                            checked={activeAnnotation.hasBackground}
-                            onCheckedChange={v => updateActiveAnnotation({ hasBackground: v })}
-                          />
-                          <Label htmlFor="edit-bg" className="text-xs cursor-pointer font-medium">
-                            Whiteout / Cover Text (White Background)
-                          </Label>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
 
               {/* 3. SPLIT PDF SETTINGS */}
               {tool.slug === 'split-pdf' && (
@@ -5021,14 +4732,16 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               )}
 
               {/* ACTION CONVERT BUTTON */}
-              <Button
-                size="lg"
-                className="w-full text-base font-semibold py-6 shadow-md hover:shadow-lg transition-all"
-                onClick={handleConvert}
-              >
-                <Sparkles className="w-5 h-5 mr-2" />
-                {tool.name} Now
-              </Button>
+              {tool.slug !== 'edit-pdf' && (
+                <Button
+                  size="lg"
+                  className="w-full text-base font-semibold py-6 shadow-md hover:shadow-lg transition-all"
+                  onClick={handleConvert}
+                >
+                  <Sparkles className="w-5 h-5 mr-2" />
+                  {tool.name} Now
+                </Button>
+              )}
             </div>
           )}
 

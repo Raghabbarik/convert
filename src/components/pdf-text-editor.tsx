@@ -1,0 +1,878 @@
+'use client';
+
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  SquarePen,
+  Eraser,
+  Download,
+  Loader2,
+  Check,
+  Sparkles,
+  Bold,
+  Eye,
+  FileText,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
+import {
+  PageTextItem,
+  PageEditState,
+  extractPageTextLayer,
+  applyAdvancedPdfEdits,
+} from '@/lib/pdf-text-layer-engine';
+import { getPdfJs } from '@/lib/pdf-engine';
+
+interface PdfTextEditorProps {
+  file: File;
+  onSave: (editedBytes: Uint8Array, outName: string) => void;
+  onCancel?: () => void;
+}
+
+const COLOR_PRESETS = [
+  { name: 'Black', hex: '#000000', rgb: { r: 0, g: 0, b: 0 } },
+  { name: 'Dark Gray', hex: '#374151', rgb: { r: 55, g: 65, b: 81 } },
+  { name: 'Blue', hex: '#1D4ED8', rgb: { r: 29, g: 78, b: 216 } },
+  { name: 'Red', hex: '#DC2626', rgb: { r: 220, g: 38, b: 38 } },
+  { name: 'Green', hex: '#16A34A', rgb: { r: 22, g: 163, b: 74 } },
+  { name: 'Purple', hex: '#7C3AED', rgb: { r: 124, g: 58, b: 237 } },
+];
+
+export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [zoom, setZoom] = useState(1.0);
+  const [isLoadingPage, setIsLoadingPage] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveProgress, setSaveProgress] = useState(0);
+
+  // Rendered canvas snapshot for background
+  const [pageCanvasUrl, setPageCanvasUrl] = useState<string>('');
+  const [pageDimensions, setPageDimensions] = useState<{ width: number; height: number }>({
+    width: 612,
+    height: 792,
+  });
+
+  // Scanned original text blocks on current page
+  const [scannedItems, setScannedItems] = useState<PageTextItem[]>([]);
+
+  // Master edit state across all pages: pageNumber -> PageEditState
+  const [allPageEdits, setAllPageEdits] = useState<Record<number, PageEditState>>({});
+
+  // Active tool: 'edit' = click text to edit letter/word, 'add' = click to place new text, 'whiteout' = click to erase/cover
+  const [activeTool, setActiveTool] = useState<'edit' | 'add' | 'whiteout'>('edit');
+
+  // Currently selected item id (either a scanned text item or a custom annotation)
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
+  // Editing state for active item
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [inlineEditText, setInlineEditText] = useState('');
+
+  // Active formatting options
+  const [fontSize, setFontSize] = useState<number>(14);
+  const [fontColor, setFontColor] = useState<{ r: number; g: number; b: number }>({ r: 0, g: 0, b: 0 });
+  const [isBold, setIsBold] = useState(false);
+  const [fontFamily, setFontFamily] = useState<'Helvetica' | 'Times' | 'Courier'>('Helvetica');
+
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Current page edit state helper
+  const currentPageState = allPageEdits[currentPage] || {
+    pageNumber: currentPage,
+    modifiedItems: [],
+    whiteouts: [],
+    customAnnotations: [],
+  };
+
+  // Total edits count across all pages
+  const totalEditsCount = Object.values(allPageEdits).reduce(
+    (acc, page) =>
+      acc + (page.modifiedItems?.length || 0) + (page.whiteouts?.length || 0) + (page.customAnnotations?.length || 0),
+    0
+  );
+
+  // Load and render page with text scanning
+  const loadPage = useCallback(
+    async (pageToLoad: number) => {
+      setIsLoadingPage(true);
+      setSelectedItemId(null);
+      setEditingItemId(null);
+
+      try {
+        const pdfjs = await getPdfJs();
+        const data = await file.arrayBuffer();
+        const loadingTask = pdfjs.getDocument({
+          data,
+          cMapUrl: 'https://unpkg.com/pdfjs-dist@4.5.136/cmaps/',
+          cMapPacked: true,
+        });
+        const pdfDoc = await loadingTask.promise;
+        setTotalPages(pdfDoc.numPages);
+
+        const safePage = Math.max(1, Math.min(pdfDoc.numPages, pageToLoad));
+        const page = await pdfDoc.getPage(safePage);
+
+        // Render at 1.5x for sharp crisp text and graphics
+        const renderScale = 1.5;
+        const viewport = page.getViewport({ scale: renderScale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          setPageCanvasUrl(canvas.toDataURL('image/png'));
+        }
+
+        const unscaledViewport = page.getViewport({ scale: 1.0 });
+        setPageDimensions({
+          width: unscaledViewport.width,
+          height: unscaledViewport.height,
+        });
+
+        // Scan text layer
+        const textLayer = await extractPageTextLayer(file, safePage);
+        setScannedItems(textLayer.items);
+      } catch (err) {
+        console.error('Failed to load page text layer:', err);
+      } finally {
+        setIsLoadingPage(false);
+      }
+    },
+    [file]
+  );
+
+  useEffect(() => {
+    loadPage(currentPage);
+  }, [currentPage, loadPage]);
+
+  // Click on a scanned text item from the PDF
+  const handleScannedItemClick = (item: PageTextItem) => {
+    if (activeTool === 'whiteout') {
+      // Erase / Whiteout this text item
+      applyWhiteoutToScannedItem(item);
+      return;
+    }
+
+    // Edit tool
+    setSelectedItemId(item.id);
+    setEditingItemId(item.id);
+
+    // Look up if already modified
+    const existingMod = currentPageState.modifiedItems.find((m) => m.id === item.id);
+    setInlineEditText(existingMod ? existingMod.newText : item.text);
+    setFontSize(existingMod ? existingMod.textPos.fontSize : Math.round(item.fontSize));
+    setFontColor(existingMod ? existingMod.textPos.color : { r: 0, g: 0, b: 0 });
+    setIsBold(existingMod?.textPos.isBold || false);
+  };
+
+  // Commit text modification for a scanned item
+  const saveTextModification = (item: PageTextItem, newText: string) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage] || {
+        pageNumber: currentPage,
+        modifiedItems: [],
+        whiteouts: [],
+        customAnnotations: [],
+      };
+
+      const filteredMods = page.modifiedItems.filter((m) => m.id !== item.id);
+      const filteredWhiteouts = page.whiteouts.filter((w) => w.id !== `whiteout-${item.id}`);
+
+      // If text changed, store modification with whiteout mask
+      if (newText !== item.text) {
+        filteredMods.push({
+          id: item.id,
+          originalText: item.text,
+          newText,
+          whiteout: {
+            x: item.pdfX - 1,
+            y: item.pdfY - 2,
+            width: item.pdfWidth + 3,
+            height: item.pdfHeight + 4,
+          },
+          textPos: {
+            x: item.pdfX,
+            y: item.pdfY,
+            fontSize,
+            color: fontColor,
+            isBold,
+            fontFamily,
+          },
+        });
+      }
+
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          modifiedItems: filteredMods,
+          whiteouts: filteredWhiteouts,
+        },
+      };
+    });
+
+    setEditingItemId(null);
+  };
+
+  // Erase / Whiteout a scanned item
+  const applyWhiteoutToScannedItem = (item: PageTextItem) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage] || {
+        pageNumber: currentPage,
+        modifiedItems: [],
+        whiteouts: [],
+        customAnnotations: [],
+      };
+
+      const filteredMods = page.modifiedItems.filter((m) => m.id !== item.id);
+      const filteredWhiteouts = page.whiteouts.filter((w) => w.id !== `whiteout-${item.id}`);
+
+      filteredWhiteouts.push({
+        id: `whiteout-${item.id}`,
+        x: item.pdfX - 1,
+        y: item.pdfY - 2,
+        width: item.pdfWidth + 3,
+        height: item.pdfHeight + 4,
+      });
+
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          modifiedItems: filteredMods,
+          whiteouts: filteredWhiteouts,
+        },
+      };
+    });
+
+    setSelectedItemId(null);
+    setEditingItemId(null);
+  };
+
+  // Reset an item to its original PDF text
+  const resetScannedItem = (itemId: string) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage];
+      if (!page) return prev;
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          modifiedItems: page.modifiedItems.filter((m) => m.id !== itemId),
+          whiteouts: page.whiteouts.filter((w) => w.id !== `whiteout-${itemId}`),
+        },
+      };
+    });
+    setSelectedItemId(null);
+    setEditingItemId(null);
+  };
+
+  // Add new custom annotation on click
+  const handleCanvasClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (activeTool !== 'add') return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+
+    const xPct = Math.max(2, Math.min(90, (clickX / rect.width) * 100));
+    const yPct = Math.max(5, Math.min(95, (1 - clickY / rect.height) * 100));
+
+    const newId = `custom-${Date.now()}`;
+    const newAnnotation = {
+      id: newId,
+      text: 'Type new text here',
+      xPercent: xPct,
+      yPercent: yPct,
+      fontSize: fontSize || 14,
+      color: fontColor,
+      hasBackground: true,
+      isBold,
+      fontFamily,
+    };
+
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage] || {
+        pageNumber: currentPage,
+        modifiedItems: [],
+        whiteouts: [],
+        customAnnotations: [],
+      };
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          customAnnotations: [...page.customAnnotations, newAnnotation],
+        },
+      };
+    });
+
+    setSelectedItemId(newId);
+    setEditingItemId(newId);
+    setInlineEditText('Type new text here');
+    setActiveTool('edit');
+  };
+
+  // Update a custom annotation
+  const updateCustomAnnotation = (id: string, updates: Partial<{ text: string; fontSize: number; color: any; isBold: boolean }>) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage];
+      if (!page) return prev;
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          customAnnotations: page.customAnnotations.map((a) => (a.id === id ? { ...a, ...updates } : a)),
+        },
+      };
+    });
+  };
+
+  // Remove custom annotation
+  const removeCustomAnnotation = (id: string) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage];
+      if (!page) return prev;
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          customAnnotations: page.customAnnotations.filter((a) => a.id !== id),
+        },
+      };
+    });
+    setSelectedItemId(null);
+    setEditingItemId(null);
+  };
+
+  // Reset entire current page
+  const resetCurrentPage = () => {
+    setAllPageEdits((prev) => {
+      const next = { ...prev };
+      delete next[currentPage];
+      return next;
+    });
+    setSelectedItemId(null);
+    setEditingItemId(null);
+  };
+
+  // Burn all edits and trigger download
+  const handleSaveAndDownload = async () => {
+    setIsSaving(true);
+    setSaveProgress(10);
+    try {
+      const editedBytes = await applyAdvancedPdfEdits(file, allPageEdits, (p) => setSaveProgress(p));
+      const outName = `edited-${file.name}`;
+      onSave(editedBytes, outName);
+    } catch (err: any) {
+      alert(`Error saving edited PDF: ${err.message || 'Unknown error'}`);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="w-full flex flex-col gap-4">
+      {/* 1. TOP TOOLBAR */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-card border border-border/80 shadow-xs">
+        {/* Left: Tools and Page Navigation */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Tool Modes */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/60">
+            <Button
+              type="button"
+              size="sm"
+              variant={activeTool === 'edit' ? 'default' : 'ghost'}
+              onClick={() => {
+                setActiveTool('edit');
+                setEditingItemId(null);
+              }}
+              className="h-8 gap-1.5 text-xs font-semibold rounded-lg"
+            >
+              <SquarePen className="w-3.5 h-3.5" />
+              <span>Edit Text</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant={activeTool === 'add' ? 'default' : 'ghost'}
+              onClick={() => {
+                setActiveTool('add');
+                setSelectedItemId(null);
+                setEditingItemId(null);
+              }}
+              className="h-8 gap-1.5 text-xs font-semibold rounded-lg"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Text</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant={activeTool === 'whiteout' ? 'default' : 'ghost'}
+              onClick={() => {
+                setActiveTool('whiteout');
+                setEditingItemId(null);
+              }}
+              className="h-8 gap-1.5 text-xs font-semibold rounded-lg"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              <span>Whiteout / Erase</span>
+            </Button>
+          </div>
+
+          {/* Page Switcher */}
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1 bg-muted/40 border border-border/60 px-2 py-1 rounded-xl">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={currentPage <= 1 || isLoadingPage}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="h-6 w-6 p-0"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <span className="text-xs font-semibold px-1 min-w-[70px] text-center">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={currentPage >= totalPages || isLoadingPage}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="h-6 w-6 p-0"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
+
+          {/* Zoom controls */}
+          <div className="flex items-center gap-1 bg-muted/40 border border-border/60 px-1.5 py-1 rounded-xl">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={zoom <= 0.75}
+              onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.15).toFixed(2))))}
+              className="h-6 w-6 p-0"
+              title="Zoom Out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </Button>
+            <span className="text-[11px] font-semibold w-9 text-center">{Math.round(zoom * 100)}%</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={zoom >= 2.0}
+              onClick={() => setZoom((z) => Math.min(2.0, Number((z + 0.15).toFixed(2))))}
+              className="h-6 w-6 p-0"
+              title="Zoom In"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+
+        {/* Right: Actions */}
+        <div className="flex items-center gap-2">
+          {totalEditsCount > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={resetCurrentPage}
+              className="h-8 gap-1 text-xs text-muted-foreground hover:text-destructive"
+              title="Reset edits on this page"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Reset Page</span>
+            </Button>
+          )}
+
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSaveAndDownload}
+            disabled={isSaving || isLoadingPage}
+            className="h-9 px-4 gap-2 text-xs font-bold rounded-xl shadow-md shadow-primary/20 bg-primary hover:bg-primary/90 text-white"
+          >
+            {isSaving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Saving {saveProgress}%</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                <span>Save & Download PDF</span>
+                {totalEditsCount > 0 && (
+                  <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px] bg-white/20 text-white">
+                    {totalEditsCount}
+                  </Badge>
+                )}
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {/* 2. FORMATTING TOOLBAR (When a text element is selected) */}
+      {selectedItemId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-primary/5 border border-primary/20 animate-in fade-in slide-in-from-top-1 duration-150">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+              <SquarePen className="w-3.5 h-3.5" />
+              <span>Format Text:</span>
+            </span>
+
+            {/* Font Size */}
+            <div className="flex items-center gap-1.5">
+              <Label className="text-[11px] text-muted-foreground">Size</Label>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFontSize((s) => Math.max(8, s - 1))}
+                  className="h-7 w-7 p-0 text-xs rounded-lg"
+                >
+                  -
+                </Button>
+                <span className="text-xs font-bold w-6 text-center">{fontSize}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFontSize((s) => Math.min(48, s + 1))}
+                  className="h-7 w-7 p-0 text-xs rounded-lg"
+                >
+                  +
+                </Button>
+              </div>
+            </div>
+
+            {/* Bold Toggle */}
+            <Button
+              type="button"
+              variant={isBold ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setIsBold(!isBold)}
+              className="h-7 w-7 p-0 rounded-lg text-xs"
+              title="Toggle Bold"
+            >
+              <Bold className="w-3.5 h-3.5" />
+            </Button>
+
+            {/* Color Presets */}
+            <div className="flex items-center gap-1.5">
+              <Label className="text-[11px] text-muted-foreground">Color</Label>
+              <div className="flex items-center gap-1">
+                {COLOR_PRESETS.map((cp) => (
+                  <button
+                    key={cp.name}
+                    type="button"
+                    onClick={() => setFontColor(cp.rgb)}
+                    style={{ backgroundColor: cp.hex }}
+                    className={cn(
+                      'w-5 h-5 rounded-full border transition-transform hover:scale-110',
+                      fontColor.r === cp.rgb.r && fontColor.g === cp.rgb.g && fontColor.b === cp.rgb.b
+                        ? 'ring-2 ring-primary ring-offset-1 scale-110'
+                        : 'border-border/60'
+                    )}
+                    title={cp.name}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Delete / Revert button */}
+          <div className="flex items-center gap-2">
+            {selectedItemId.startsWith('custom-') ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => removeCustomAnnotation(selectedItemId)}
+                className="h-7 gap-1 text-xs px-2.5 rounded-lg"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Delete</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const target = scannedItems.find((s) => s.id === selectedItemId);
+                  if (target) resetScannedItem(target.id);
+                }}
+                className="h-7 gap-1 text-xs px-2.5 rounded-lg text-muted-foreground"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Revert to Original</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3. STATUS & SCAN INFO BANNER */}
+      <div className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-muted/40 border border-border/60 text-muted-foreground">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-3.5 h-3.5 text-primary" />
+          <span>
+            {scannedItems.length > 0 ? (
+              <>
+                <strong className="text-foreground">{scannedItems.length} text elements</strong> scanned & layered on Page{' '}
+                {currentPage}. Click any word or letter to edit directly.
+              </>
+            ) : (
+              <>No digital text layer detected (image/scanned PDF). Use &quot;Add Text&quot; or &quot;Whiteout&quot; to edit.</>
+            )}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {activeTool === 'edit' && <Badge variant="outline">Mode: Click text to Edit</Badge>}
+          {activeTool === 'add' && <Badge variant="default">Mode: Click page to Add Text</Badge>}
+          {activeTool === 'whiteout' && <Badge variant="destructive">Mode: Click text to Erase</Badge>}
+        </div>
+      </div>
+
+      {/* 4. INTERACTIVE CANVAS & TEXT LAYER STAGE */}
+      <div
+        ref={containerRef}
+        className="relative w-full overflow-auto rounded-2xl border-2 border-border/80 bg-zinc-100 dark:bg-zinc-900/60 p-4 sm:p-6 min-h-[500px] flex items-center justify-center select-none shadow-inner"
+      >
+        {isLoadingPage ? (
+          <div className="flex flex-col items-center justify-center p-12 text-muted-foreground gap-3">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            <span className="text-xs font-semibold">Scanning text layer & rendering page {currentPage}...</span>
+          </div>
+        ) : (
+          <div
+            onClick={handleCanvasClick}
+            style={{
+              width: `${pageDimensions.width * zoom}px`,
+              height: `${pageDimensions.height * zoom}px`,
+              cursor: activeTool === 'add' ? 'crosshair' : activeTool === 'whiteout' ? 'not-allowed' : 'default',
+            }}
+            className="relative mx-auto bg-white shadow-2xl rounded-sm transition-all duration-75 overflow-hidden"
+          >
+            {/* Background PDF page render */}
+            {pageCanvasUrl && (
+              <img
+                src={pageCanvasUrl}
+                alt={`PDF Page ${currentPage}`}
+                className="w-full h-full object-contain pointer-events-none select-none block"
+              />
+            )}
+
+            {/* A. WHITEOUTS / ERASED AREAS LAYER */}
+            {currentPageState.whiteouts.map((w) => {
+              // Convert PDF coordinates back to viewport %
+              const leftPct = (w.x / pageDimensions.width) * 100;
+              const topPct = (1 - (w.y + w.height) / pageDimensions.height) * 100;
+              const widthPct = (w.width / pageDimensions.width) * 100;
+              const heightPct = (w.height / pageDimensions.height) * 100;
+
+              return (
+                <div
+                  key={w.id}
+                  style={{
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
+                    width: `${widthPct}%`,
+                    height: `${heightPct}%`,
+                  }}
+                  className="absolute bg-white z-10 pointer-events-none"
+                  title="Erased / Whiteout"
+                />
+              );
+            })}
+
+            {/* B. SCANNED TEXT LAYER (Click any letter / word to edit) */}
+            {scannedItems.map((item) => {
+              const mod = currentPageState.modifiedItems.find((m) => m.id === item.id);
+              const isErased = currentPageState.whiteouts.some((w) => w.id === `whiteout-${item.id}`);
+              if (isErased) return null;
+
+              const isEditing = editingItemId === item.id;
+              const isSelected = selectedItemId === item.id;
+              const displayText = mod ? mod.newText : item.text;
+
+              return (
+                <div
+                  key={item.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleScannedItemClick(item);
+                  }}
+                  style={{
+                    left: `${item.leftPercent}%`,
+                    top: `${item.topPercent}%`,
+                    minWidth: `${item.widthPercent}%`,
+                    minHeight: `${item.heightPercent}%`,
+                    fontSize: `${(mod ? mod.textPos.fontSize : item.fontSize) * zoom}px`,
+                    color: mod
+                      ? `rgb(${mod.textPos.color.r}, ${mod.textPos.color.g}, ${mod.textPos.color.b})`
+                      : 'inherit',
+                    fontWeight: mod?.textPos.isBold ? 'bold' : 'normal',
+                  }}
+                  className={cn(
+                    'absolute leading-tight select-none transition-all cursor-pointer rounded-xs px-0.5',
+                    mod ? 'bg-white z-15 shadow-xs font-semibold' : 'hover:bg-primary/10 hover:ring-1 hover:ring-primary/40 z-10',
+                    isSelected && 'ring-2 ring-primary ring-offset-1 z-25 bg-white',
+                    activeTool === 'whiteout' && 'hover:bg-red-500/20 hover:ring-red-500'
+                  )}
+                  title={mod ? `Modified: "${displayText}"` : `Click to edit: "${item.text}"`}
+                >
+                  {isEditing ? (
+                    <div className="flex items-center gap-1 z-30" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={inlineEditText}
+                        onChange={(e) => setInlineEditText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            saveTextModification(item, inlineEditText);
+                          } else if (e.key === 'Escape') {
+                            setEditingItemId(null);
+                          }
+                        }}
+                        style={{
+                          fontSize: `${(mod ? mod.textPos.fontSize : fontSize) * zoom}px`,
+                          color: `rgb(${fontColor.r}, ${fontColor.g}, ${fontColor.b})`,
+                          fontWeight: isBold ? 'bold' : 'normal',
+                        }}
+                        className="bg-white border-2 border-primary rounded px-1.5 py-0.5 text-foreground shadow-lg outline-none min-w-[60px]"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => saveTextModification(item, inlineEditText)}
+                        className="h-6 w-6 p-0 bg-primary text-white shrink-0 rounded"
+                        title="Done editing"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <span>{displayText}</span>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* C. NEW CUSTOM ADDED ANNOTATIONS LAYER */}
+            {currentPageState.customAnnotations.map((ann) => {
+              const isEditing = editingItemId === ann.id;
+              const isSelected = selectedItemId === ann.id;
+
+              return (
+                <div
+                  key={ann.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedItemId(ann.id);
+                    setEditingItemId(ann.id);
+                    setInlineEditText(ann.text);
+                    setFontSize(ann.fontSize);
+                    setFontColor(ann.color);
+                    setIsBold(ann.isBold || false);
+                  }}
+                  style={{
+                    left: `${ann.xPercent}%`,
+                    top: `${100 - ann.yPercent}%`,
+                    fontSize: `${ann.fontSize * zoom}px`,
+                    color: `rgb(${ann.color.r}, ${ann.color.g}, ${ann.color.b})`,
+                    fontWeight: ann.isBold ? 'bold' : 'normal',
+                  }}
+                  className={cn(
+                    'absolute px-2 py-1 rounded cursor-move transition-all flex items-center gap-1 z-20',
+                    ann.hasBackground ? 'bg-white border border-gray-300 shadow-md' : 'hover:bg-primary/10',
+                    isSelected && 'ring-2 ring-primary ring-offset-1 z-25'
+                  )}
+                >
+                  {isEditing ? (
+                    <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={inlineEditText}
+                        onChange={(e) => {
+                          setInlineEditText(e.target.value);
+                          updateCustomAnnotation(ann.id, { text: e.target.value });
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') setEditingItemId(null);
+                        }}
+                        style={{
+                          fontSize: `${ann.fontSize * zoom}px`,
+                          color: `rgb(${fontColor.r}, ${fontColor.g}, ${fontColor.b})`,
+                          fontWeight: isBold ? 'bold' : 'normal',
+                        }}
+                        className="bg-white border-2 border-primary rounded px-1.5 py-0.5 text-foreground shadow-lg outline-none min-w-[80px]"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setEditingItemId(null)}
+                        className="h-6 w-6 p-0 bg-primary text-white shrink-0 rounded"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <span>{ann.text}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 5. HELPFUL INSTRUCTION FOOTER */}
+      <div className="p-3 rounded-xl bg-muted/20 border border-border/60 text-xs text-muted-foreground flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <FileText className="w-4 h-4 text-primary" />
+          <span>
+            <strong>Pro Tip:</strong> Click any word or letter on the document to edit its text in place. When finished,
+            click <strong>Save & Download PDF</strong> to burn your edits permanently.
+          </span>
+        </div>
+
+        {onCancel && (
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel} className="h-7 text-xs">
+            Back to File
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
