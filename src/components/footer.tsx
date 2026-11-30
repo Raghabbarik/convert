@@ -95,7 +95,7 @@ export function Footer() {
           <p>
             &copy; {currentYear} SmoothConvert. All rights reserved. Zero server uploads. • Powered by{' '}
             <a
-              href="https://raghabpostfolio.in"
+              href="https://www.raghabportfolio.in/"
               target="_blank"
               rel="noopener noreferrer"
               className="font-semibold text-primary hover:underline underline-offset-2"
