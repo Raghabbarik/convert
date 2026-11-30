@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
+import { downloadFile } from '@/lib/download-manager';
 
 interface CertificateScannerProps {
   onScanResult?: (data: string, sig: string) => void;
@@ -70,7 +71,7 @@ export function CertificateScanner({
       gain.connect(ctx.destination);
       osc.start();
       osc.stop(ctx.currentTime + 0.18);
-    } catch {}
+    } catch { }
   };
 
   // Process decoded QR text
@@ -80,7 +81,7 @@ export function CertificateScanner({
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
         try {
           navigator.vibrate([100, 50, 100]);
-        } catch {}
+        } catch { }
       }
 
       setScannedResult(decodedText);
@@ -89,10 +90,10 @@ export function CertificateScanner({
       if (scannerRef.current) {
         try {
           if (scannerRef.current.isScanning) {
-            scannerRef.current.stop().catch(() => {});
+            scannerRef.current.stop().catch(() => { });
           }
           scannerRef.current.clear();
-        } catch {}
+        } catch { }
         scannerRef.current = null;
         setIsScanning(false);
       }
@@ -149,7 +150,7 @@ export function CertificateScanner({
               await scannerRef.current.stop();
             }
             await scannerRef.current.clear();
-          } catch {}
+          } catch { }
         }
 
         const element = document.getElementById(containerId);
@@ -180,7 +181,7 @@ export function CertificateScanner({
             { facingMode: mode },
             config,
             (decodedText: string) => handleDecodedText(decodedText),
-            () => {}
+            () => { }
           );
           started = true;
           setIsBlocked(false);
@@ -206,7 +207,7 @@ export function CertificateScanner({
                 backCam.id,
                 config,
                 (decodedText: string) => handleDecodedText(decodedText),
-                () => {}
+                () => { }
               );
               started = true;
               setIsBlocked(false);
@@ -227,7 +228,7 @@ export function CertificateScanner({
               { facingMode: 'user' },
               config,
               (decodedText: string) => handleDecodedText(decodedText),
-              () => {}
+              () => { }
             );
             started = true;
             setIsBlocked(false);
@@ -352,8 +353,8 @@ export function CertificateScanner({
               }
             };
           })
-          .catch(() => {});
-      } catch {}
+          .catch(() => { });
+      } catch { }
     }
 
     return () => {
@@ -432,14 +433,10 @@ export function CertificateScanner({
       if (!isUrl) {
         const blob = new Blob([scannedResult], { type: 'text/plain;charset=utf-8' });
         const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = `qr-result-${Date.now()}.txt`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        await downloadFile(blobUrl, `qr-result-${Date.now()}.txt`, ({ title, description }) => {
+          toast({ title, description });
+        });
         URL.revokeObjectURL(blobUrl);
-        toast({ title: 'Downloaded text file successfully!' });
         setIsDownloading(false);
         return;
       }
@@ -455,14 +452,10 @@ export function CertificateScanner({
         if (res.ok) {
           const blob = await res.blob();
           const blobUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = blobUrl;
-          a.download = suggestedFilename;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
+          await downloadFile(blobUrl, suggestedFilename, ({ title, description }) => {
+            toast({ title, description });
+          });
           URL.revokeObjectURL(blobUrl);
-          toast({ title: 'Download completed in Chrome!' });
           setIsDownloading(false);
           return;
         }

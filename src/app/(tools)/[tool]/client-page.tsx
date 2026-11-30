@@ -60,6 +60,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { generateVerifiableCertificatePdf } from '@/lib/certificate-generator';
+import { downloadFile } from '@/lib/download-manager';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -880,108 +881,12 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
   };
 
-  // Safe programmatic downloader (Mobile-Optimized + Native File Save Picker + Anchor Fallback)
+  // Safe programmatic downloader (Android APK MediaStore + Mobile Browser + Native File Save Picker)
   const triggerDownload = async (downloadUrl: string, filename: string) => {
     if (!downloadUrl) return;
-
-    const isMobile =
-      typeof navigator !== 'undefined' &&
-      /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-    // 1. MOBILE OPTIMIZED DOWNLOAD (Chrome Android & iOS)
-    // Converts blob to application/octet-stream to ensure Android Chrome routes directly to Download manager
-    if (isMobile) {
-      try {
-        const res = await fetch(downloadUrl);
-        const originalBlob = await res.blob();
-        const octetBlob = new Blob([originalBlob], { type: 'application/octet-stream' });
-        const octetUrl = URL.createObjectURL(octetBlob);
-
-        const a = document.createElement('a');
-        a.href = octetUrl;
-        a.download = filename;
-        a.setAttribute('download', filename);
-        a.style.display = 'none';
-        document.body.appendChild(a);
-        a.click();
-
-        setTimeout(() => {
-          document.body.removeChild(a);
-          URL.revokeObjectURL(octetUrl);
-        }, 2000);
-
-        toast({
-          title: '📥 Downloading to Phone...',
-          description: `Check your phone's notification bar or Chrome Downloads folder (${filename}).`,
-        });
-        return;
-      } catch {
-        const a = document.createElement('a');
-        a.href = downloadUrl;
-        a.download = filename;
-        a.setAttribute('download', filename);
-        document.body.appendChild(a);
-        a.click();
-        setTimeout(() => document.body.removeChild(a), 500);
-        return;
-      }
-    }
-
-    // 2. Desktop: Try modern File System Access API (Native OS Save Dialog)
-    if (typeof window !== 'undefined' && 'showSaveFilePicker' in window) {
-      try {
-        const ext = filename.split('.').pop()?.toLowerCase() || 'pdf';
-        const mimeMap: Record<string, string> = {
-          pdf: 'application/pdf',
-          zip: 'application/zip',
-          jpg: 'image/jpeg',
-          jpeg: 'image/jpeg',
-          png: 'image/png',
-          webp: 'image/webp',
-          txt: 'text/plain',
-          csv: 'text/csv',
-          doc: 'application/msword',
-        };
-        const mimeType = mimeMap[ext] || 'application/octet-stream';
-
-        const handle = await (window as any).showSaveFilePicker({
-          suggestedName: filename,
-          types: [
-            {
-              description: 'Converted Document',
-              accept: { [mimeType]: [`.${ext}`] },
-            },
-          ],
-        });
-
-        const writable = await handle.createWritable();
-        const response = await fetch(downloadUrl);
-        const blob = await response.blob();
-        await writable.write(blob);
-        await writable.close();
-
-        toast({
-          title: 'File Saved!',
-          description: `${filename} was saved successfully to your device.`,
-        });
-        return;
-      } catch (err: any) {
-        if (err.name === 'AbortError') {
-          return;
-        }
-      }
-    }
-
-    // 3. Direct Anchor Click Fallback for Desktop
-    const a = document.createElement('a');
-    a.href = downloadUrl;
-    a.download = filename;
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-    }, 200);
+    await downloadFile(downloadUrl, filename, ({ title, description }) => {
+      toast({ title, description });
+    });
   };
 
   // Web Share API (Phone "Save to Files" / Share sheet)
@@ -2171,11 +2076,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       const objectUrl = URL.createObjectURL(blob);
       const filename = `qrcode-${Date.now()}.png`;
 
-      // Trigger instant client-side download in browser
-      const downloadLink = document.createElement('a');
-      downloadLink.href = finalDataUrl;
-      downloadLink.download = filename;
-      downloadLink.click();
+      // Trigger instant download across web & mobile storage
+      triggerDownload(finalDataUrl, filename);
 
       setResult({
         url: objectUrl,
@@ -5512,11 +5414,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                   Rendered Pages ({result.galleryImages.length})
                 </h4>
                 {tool.slug.includes('zip') && result?.zipUrl && (
-                  <Button asChild size="sm" variant="outline" className="gap-1.5 text-xs">
-                    <a href={result.zipUrl} download={result.zipName}>
-                      <FileArchive className="w-3.5 h-3.5" />
-                      Download as ZIP Archive
-                    </a>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 text-xs"
+                    onClick={() => triggerDownload(result.zipUrl!, result.zipName || 'archive.zip')}
+                  >
+                    <FileArchive className="w-3.5 h-3.5" />
+                    Download as ZIP Archive
                   </Button>
                 )}
               </div>
@@ -5526,11 +5431,14 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                   <div key={img.pageNumber} className="group relative rounded-lg overflow-hidden border bg-card p-1 shadow-sm">
                     <img src={img.dataUrl} alt={`Page ${img.pageNumber}`} className="w-full aspect-[3/4] object-contain rounded" />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <Button asChild size="sm" variant="secondary" className="h-8 text-xs gap-1">
-                        <a href={img.dataUrl} download={`page-${img.pageNumber}.jpg`}>
-                          <Download className="w-3.5 h-3.5" />
-                          Download Page {img.pageNumber}
-                        </a>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="h-8 text-xs gap-1"
+                        onClick={() => triggerDownload(img.dataUrl, `page-${img.pageNumber}.jpg`)}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Download Page {img.pageNumber}
                       </Button>
                     </div>
                   </div>

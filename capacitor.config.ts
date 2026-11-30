@@ -13,6 +13,11 @@ const config: CapacitorConfig = {
       iconColor: '#6246EA',
       smallIcon: 'ic_stat_name',
     },
+    StatusBar: {
+      overlaysWebView: false,
+      style: 'LIGHT',
+      backgroundColor: '#FFFFFF',
+    },
   },
 };
 
