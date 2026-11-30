@@ -35,29 +35,59 @@ function ViewerContent() {
     fileName: string;
     mimeType: string;
   } | null>(null);
+  const [displayUrl, setDisplayUrl] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
 
   useEffect(() => {
+    let resolvedData: { url: string; fileName: string; mimeType: string } | null = null;
+
     if (docParam) {
-      const decoded = decodeBrandedViewerToken(docParam);
-      if (decoded) {
-        setFileData(decoded);
-      }
+      resolvedData = decodeBrandedViewerToken(docParam);
     } else if (directSrc) {
-      setFileData({
+      resolvedData = {
         url: directSrc,
         fileName: directName || 'document',
         mimeType: directType || 'image/jpeg',
-      });
+      };
     }
-    setIsLoading(false);
+
+    if (resolvedData) {
+      setFileData(resolvedData);
+
+      // 1. Wipe query parameters from browser address bar immediately
+      // Result in address bar: https://smoothconvert.vercel.app/view (zero database clues)
+      if (typeof window !== 'undefined' && window.location.search) {
+        try {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } catch {
+          // Safe fallback
+        }
+      }
+
+      // 2. Fetch file into an in-memory local blob URL (blob:https://smoothconvert.vercel.app/...)
+      // completely hiding the database storage origin from browser DevTools, context menus, and DOM
+      fetch(resolvedData.url)
+        .then(res => res.blob())
+        .then(blob => {
+          const localBlobUrl = URL.createObjectURL(blob);
+          setDisplayUrl(localBlobUrl);
+          setIsLoading(false);
+        })
+        .catch(() => {
+          // If CORS prevents blob extraction, fallback to resolved data safely
+          setDisplayUrl(resolvedData!.url);
+          setIsLoading(false);
+        });
+    } else {
+      setIsLoading(false);
+    }
   }, [docParam, directSrc, directName, directType]);
 
   const handleDownload = async () => {
     if (!fileData) return;
-    await downloadFile(fileData.url, fileData.fileName);
+    await downloadFile(displayUrl || fileData.url, fileData.fileName);
   };
 
   const handleShare = async () => {
@@ -174,9 +204,11 @@ function ViewerContent() {
                       }`}
                     >
                       <img
-                        src={fileData.url}
+                        src={displayUrl || fileData.url}
                         alt={fileData.fileName}
-                        className="max-h-[65vh] w-auto max-w-full object-contain mx-auto rounded-lg"
+                        draggable={false}
+                        onContextMenu={e => e.preventDefault()}
+                        className="max-h-[65vh] w-auto max-w-full object-contain mx-auto rounded-lg select-none"
                       />
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-3 flex items-center gap-1">
@@ -186,7 +218,7 @@ function ViewerContent() {
                 ) : isPdf ? (
                   <div className="w-full space-y-3">
                     <iframe
-                      src={fileData.url}
+                      src={displayUrl || fileData.url}
                       className="w-full h-[65vh] rounded-xl border border-border/80 bg-background"
                       title={fileData.fileName}
                     />
@@ -194,12 +226,14 @@ function ViewerContent() {
                       <Button
                         variant="outline"
                         size="sm"
-                        asChild
+                        onClick={() => {
+                          if (displayUrl || fileData.url) {
+                            window.open(displayUrl || fileData.url, '_blank');
+                          }
+                        }}
                         className="rounded-xl text-xs gap-1.5"
                       >
-                        <a href={fileData.url} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="w-3.5 h-3.5" /> Open in Full Tab
-                        </a>
+                        <ExternalLink className="w-3.5 h-3.5" /> Open in Full Tab
                       </Button>
                     </div>
                   </div>
