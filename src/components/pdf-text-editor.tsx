@@ -145,6 +145,20 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
 
         // Scan text layer
         const textLayer = await extractPageTextLayer(file, safePage);
+        if (ctx) {
+          for (const item of textLayer.items) {
+            try {
+              const sampleX = Math.floor((item.leftPercent / 100) * canvas.width + 2);
+              const sampleY = Math.floor((item.topPercent / 100) * canvas.height + (item.fontSize * renderScale) / 2);
+              if (sampleX >= 0 && sampleX < canvas.width && sampleY >= 0 && sampleY < canvas.height) {
+                const pixel = ctx.getImageData(sampleX, sampleY, 1, 1).data;
+                if (pixel[0] < 240 || pixel[1] < 240 || pixel[2] < 240) {
+                  item.color = { r: pixel[0], g: pixel[1], b: pixel[2] };
+                }
+              }
+            } catch (ignored) {}
+          }
+        }
         setScannedItems(textLayer.items);
       } catch (err) {
         console.error('Failed to load page text layer:', err);
@@ -175,8 +189,9 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
     const existingMod = currentPageState.modifiedItems.find((m) => m.id === item.id);
     setInlineEditText(existingMod ? existingMod.newText : item.text);
     setFontSize(existingMod ? existingMod.textPos.fontSize : Math.round(item.fontSize));
-    setFontColor(existingMod ? existingMod.textPos.color : { r: 0, g: 0, b: 0 });
-    setIsBold(existingMod?.textPos.isBold || false);
+    setFontColor(existingMod ? existingMod.textPos.color : item.color);
+    setIsBold(existingMod ? existingMod.textPos.isBold || false : item.isBold);
+    setFontFamily(existingMod ? existingMod.textPos.fontFamily || 'Helvetica' : item.fontFamily);
   };
 
   // Commit text modification for a scanned item
@@ -377,6 +392,37 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
     try {
       const editedBytes = await applyAdvancedPdfEdits(file, allPageEdits, (p) => setSaveProgress(p));
       const outName = `edited-${file.name}`;
+
+      // 1. Trigger Android native download manager if running in Android app
+      try {
+        if (typeof window !== 'undefined' && (window as any).AndroidDownloader?.downloadBase64) {
+          let binary = '';
+          const len = editedBytes.byteLength;
+          for (let i = 0; i < len; i++) {
+            binary += String.fromCharCode(editedBytes[i]);
+          }
+          const base64 = btoa(binary);
+          (window as any).AndroidDownloader.downloadBase64(base64, outName, 'application/pdf');
+        }
+      } catch (nativeErr) {
+        console.warn('Native Android download warning:', nativeErr);
+      }
+
+      // 2. Trigger browser direct download link for desktop/web
+      try {
+        const blob = new Blob([editedBytes], { type: 'application/pdf' });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = outName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      } catch (browserErr) {
+        console.warn('Browser link download warning:', browserErr);
+      }
+
+      // 3. Callback parent to transition to success state
       onSave(editedBytes, outName);
     } catch (err: any) {
       alert(`Error saving edited PDF: ${err.message || 'Unknown error'}`);
@@ -739,13 +785,20 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                     fontSize: `${(mod ? mod.textPos.fontSize : item.fontSize) * zoom}px`,
                     color: mod
                       ? `rgb(${mod.textPos.color.r}, ${mod.textPos.color.g}, ${mod.textPos.color.b})`
-                      : 'inherit',
-                    fontWeight: mod?.textPos.isBold ? 'bold' : 'normal',
+                      : 'transparent',
+                    fontWeight: (mod ? mod.textPos.isBold : item.isBold) ? 'bold' : 'normal',
+                    fontFamily: (mod ? mod.textPos.fontFamily : item.fontFamily) === 'Times'
+                      ? 'Times New Roman, serif'
+                      : (mod ? mod.textPos.fontFamily : item.fontFamily) === 'Courier'
+                      ? 'Courier New, monospace'
+                      : 'Helvetica, Arial, sans-serif',
                   }}
                   className={cn(
-                    'absolute leading-tight select-none transition-all cursor-pointer rounded-xs px-0.5',
-                    mod ? 'bg-white z-15 shadow-xs font-semibold' : 'hover:bg-primary/10 hover:ring-1 hover:ring-primary/40 z-10',
-                    isSelected && 'ring-2 ring-primary ring-offset-1 z-25 bg-white',
+                    'absolute leading-tight select-none cursor-pointer rounded-xs px-0.5 transition-all',
+                    mod
+                      ? 'bg-white z-20 shadow-xs ring-1 ring-primary/40 font-semibold'
+                      : 'bg-transparent text-transparent hover:bg-primary/10 hover:ring-1 hover:ring-primary/40 z-10',
+                    isSelected && 'ring-2 ring-primary ring-offset-1 z-25 bg-white text-foreground',
                     activeTool === 'whiteout' && 'hover:bg-red-500/20 hover:ring-red-500'
                   )}
                   title={mod ? `Modified: "${displayText}"` : `Click to edit: "${item.text}"`}
@@ -765,11 +818,16 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                           }
                         }}
                         style={{
-                          fontSize: `${(mod ? mod.textPos.fontSize : fontSize) * zoom}px`,
+                          fontSize: `${fontSize * zoom}px`,
                           color: `rgb(${fontColor.r}, ${fontColor.g}, ${fontColor.b})`,
                           fontWeight: isBold ? 'bold' : 'normal',
+                          fontFamily: fontFamily === 'Times'
+                            ? 'Times New Roman, serif'
+                            : fontFamily === 'Courier'
+                            ? 'Courier New, monospace'
+                            : 'Helvetica, Arial, sans-serif',
                         }}
-                        className="bg-white border-2 border-primary rounded px-1.5 py-0.5 text-foreground shadow-lg outline-none min-w-[60px]"
+                        className="bg-white border-2 border-primary rounded px-1.5 py-0.5 shadow-lg outline-none min-w-[60px]"
                       />
                       <Button
                         type="button"
@@ -781,8 +839,10 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                         <Check className="w-3.5 h-3.5" />
                       </Button>
                     </div>
+                  ) : mod ? (
+                    <span className="text-foreground">{displayText}</span>
                   ) : (
-                    <span>{displayText}</span>
+                    <span className="opacity-0">{displayText}</span>
                   )}
                 </div>
               );

@@ -3807,8 +3807,16 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                         directDownloadName: outName,
                         newSize: editedBytes.byteLength,
                       });
+                      setProgress(100);
+                      setConversionState('success');
+                      setShowSuccessModal(true);
                       setIsProcessing(false);
                       setStatusMessage('Successfully saved edited PDF!');
+                      toast({
+                        title: 'PDF Saved Successfully!',
+                        description: `Your edited document "${outName}" is ready and saved.`,
+                      });
+                      notifyUserTaskComplete('PDF Saved! 🎉', `Your edited document "${outName}" is ready.`);
                     }}
                     onCancel={() => {
                       setFiles([]);

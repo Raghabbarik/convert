@@ -42,12 +42,24 @@ public class MainActivity extends BridgeActivity {
     private static final String DOWNLOAD_CHANNEL_ID = "smoothconvert_downloads";
     private static final String PREFS_NAME = "smoothconvert_prefs";
     private static final String KEY_IS_DARK = "is_dark";
+    private int cachedTopDp = 36;
+    private int cachedBottomDp = 24;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Control window layout manually so status & nav bar backgrounds draw edge-to-edge
+        // Calculate initial status bar height from Android system resources
+        try {
+            int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                float density = getResources().getDisplayMetrics().density;
+                int h = Math.round(getResources().getDimensionPixelSize(resId) / density);
+                if (h > 0) cachedTopDp = h;
+            }
+        } catch (Exception ignored) {}
+
+        // Enable edge-to-edge drawing so app background seamlessly reaches screen edges
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 
         // Read saved theme from SharedPreferences first, fallback to system uiMode
@@ -59,19 +71,34 @@ public class MainActivity extends BridgeActivity {
             currentIsDark = (nightModeFlags == Configuration.UI_MODE_NIGHT_YES);
         }
 
-        // Apply insets listener to root content view:
-        // Top padding = statusBarInsets.top -> header NEVER overlaps clock or notification icons
-        // Bottom padding = navBarInsets.bottom -> bottom nav NEVER overlaps gesture pill or 3-button nav
+        // Keep content view unpadded so WebView draws edge-to-edge under status & nav bars
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {
-            ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, insets) -> {
-                Insets statusBarInsets = insets.getInsets(WindowInsetsCompat.Type.statusBars());
-                Insets navBarInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
-                v.setPadding(0, statusBarInsets.top, 0, navBarInsets.bottom);
-                return insets;
-            });
-            contentView.requestApplyInsets();
+            contentView.setPadding(0, 0, 0, 0);
         }
+
+        // Dynamically track window insets (status bars, camera punch-holes/cutouts, navigation bars)
+        View decorView = getWindow().getDecorView();
+        ViewCompat.setOnApplyWindowInsetsListener(decorView, (v, insets) -> {
+            try {
+                Insets statusBarInsets = insets.getInsets(
+                    WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()
+                );
+                Insets navBarInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
+                float density = getResources().getDisplayMetrics().density;
+
+                if (statusBarInsets.top > 0) {
+                    cachedTopDp = Math.round(statusBarInsets.top / density);
+                }
+                if (navBarInsets.bottom > 0) {
+                    cachedBottomDp = Math.round(navBarInsets.bottom / density);
+                }
+                injectSafeAreasIntoWebView();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            return insets;
+        });
 
         // Create download notification channel on Android 8.0+
         createNotificationChannel();
@@ -79,7 +106,7 @@ public class MainActivity extends BridgeActivity {
         // Apply initial system bar theme immediately without animation
         applySystemBarTheme(currentIsDark, false);
 
-        // Native JS interfaces for real-time bar color switching and direct mobile file downloads
+        // Native JS interfaces for real-time bar color switching, safe areas, and direct mobile downloads
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new Object() {
@@ -90,8 +117,17 @@ public class MainActivity extends BridgeActivity {
                         .edit()
                         .putBoolean(KEY_IS_DARK, isDark)
                         .apply();
-                    // Smoothly animate system bars in sync with web view circular ripple animation
                     runOnUiThread(() -> applySystemBarTheme(isDark, true));
+                }
+
+                @JavascriptInterface
+                public int getTopInset() {
+                    return cachedTopDp;
+                }
+
+                @JavascriptInterface
+                public int getBottomInset() {
+                    return cachedBottomDp;
                 }
             }, "AndroidSystemBars");
 
@@ -99,9 +135,34 @@ public class MainActivity extends BridgeActivity {
         }
 
         // Post-splash delayed checks to guarantee status bar color settles on OEM ROMs (Realme/Oppo/Xiaomi)
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark, false), 150);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark, false), 600);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark, false), 1500);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            applySystemBarTheme(currentIsDark, false);
+            injectSafeAreasIntoWebView();
+        }, 150);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            applySystemBarTheme(currentIsDark, false);
+            injectSafeAreasIntoWebView();
+        }, 600);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            applySystemBarTheme(currentIsDark, false);
+            injectSafeAreasIntoWebView();
+        }, 1500);
+    }
+
+    private void injectSafeAreasIntoWebView() {
+        runOnUiThread(() -> {
+            try {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    WebView webView = getBridge().getWebView();
+                    String js = String.format(
+                        "document.documentElement.style.setProperty('--safe-area-inset-top', '%dpx');" +
+                        "document.documentElement.style.setProperty('--safe-area-inset-bottom', '%dpx');",
+                        cachedTopDp, cachedBottomDp
+                    );
+                    webView.evaluateJavascript(js, null);
+                }
+            } catch (Exception ignored) {}
+        });
     }
 
     @Override
@@ -155,41 +216,42 @@ public class MainActivity extends BridgeActivity {
                 // Light mode: #F0F0F4
                 // Dark mode:  #18181B
                 final int targetColor = isDark ? 0xFF18181B : 0xFFF0F0F4;
-                final int currentColor = window.getStatusBarColor();
+                final int currentBg = (window.getDecorView().getBackground() instanceof ColorDrawable)
+                    ? ((ColorDrawable) window.getDecorView().getBackground()).getColor()
+                    : 0;
 
-                if (animated && currentColor != 0 && currentColor != targetColor) {
-                    // Fluid color animation in perfect unison with the 500ms web circular ripple
-                    ValueAnimator colorAnim = ValueAnimator.ofArgb(currentColor, targetColor);
+                // Status bar & Nav bar draw completely transparent to let app's own header and bottom nav show edge-to-edge
+                window.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+                window.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+
+                if (animated && currentBg != 0 && currentBg != targetColor) {
+                    // Fluid color animation for window background in unison with 500ms web circular ripple
+                    ValueAnimator colorAnim = ValueAnimator.ofArgb(currentBg, targetColor);
                     colorAnim.setDuration(450);
                     colorAnim.setInterpolator(new AccelerateDecelerateInterpolator());
                     colorAnim.addUpdateListener(animator -> {
                         int val = (int) animator.getAnimatedValue();
-                        window.setStatusBarColor(val);
-                        window.setNavigationBarColor(val);
                         window.setBackgroundDrawable(new ColorDrawable(val));
                     });
                     colorAnim.addListener(new AnimatorListenerAdapter() {
                         @Override
                         public void onAnimationEnd(Animator animation) {
-                            window.setStatusBarColor(targetColor);
-                            window.setNavigationBarColor(targetColor);
                             window.setBackgroundDrawable(new ColorDrawable(targetColor));
                             updateBarIconBrightness(window, decorView, isDark);
                         }
                     });
 
-                    // Invert icon brightness at midpoint (~220ms) as the color crosses the contrast threshold
+                    // Invert icon brightness at midpoint (~220ms) as color crosses the contrast threshold
                     new Handler(Looper.getMainLooper()).postDelayed(() -> {
                         updateBarIconBrightness(window, decorView, isDark);
                     }, 220);
 
                     colorAnim.start();
                 } else {
-                    window.setStatusBarColor(targetColor);
-                    window.setNavigationBarColor(targetColor);
                     window.setBackgroundDrawable(new ColorDrawable(targetColor));
                     updateBarIconBrightness(window, decorView, isDark);
                 }
+                injectSafeAreasIntoWebView();
             } catch (Exception e) {
                 e.printStackTrace();
             }

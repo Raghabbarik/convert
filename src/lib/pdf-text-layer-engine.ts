@@ -11,6 +11,9 @@ export interface PageTextItem {
   pdfHeight: number;
   fontSize: number;
   fontName?: string;
+  fontFamily: 'Helvetica' | 'Times' | 'Courier';
+  isBold: boolean;
+  color: { r: number; g: number; b: number };
   // Normalized percentage coordinates (origin at top-left, 0-100%, for responsive CSS overlay)
   leftPercent: number;
   topPercent: number;
@@ -128,6 +131,16 @@ export async function extractPageTextLayer(
     const pdfWidth = Math.max(item.width || 10, fontSize * 0.5);
     const pdfHeight = Math.max(item.height || fontSize, fontSize);
 
+    // Font family and weight detection
+    const rawFont = (item.fontName || '').toLowerCase();
+    const isBold = rawFont.includes('bold') || rawFont.includes('black') || rawFont.includes('heavy') || rawFont.includes('bolder');
+    const fontFamily: 'Helvetica' | 'Times' | 'Courier' =
+      rawFont.includes('times') || rawFont.includes('serif') || rawFont.includes('roman')
+        ? 'Times'
+        : rawFont.includes('courier') || rawFont.includes('mono') || rawFont.includes('consolas')
+        ? 'Courier'
+        : 'Helvetica';
+
     // Convert PDF point to viewport coordinates (where origin is top-left)
     const [vx, vy] = viewport.convertToViewportPoint(pdfX, pdfY);
 
@@ -153,6 +166,9 @@ export async function extractPageTextLayer(
       pdfHeight,
       fontSize,
       fontName: item.fontName,
+      fontFamily,
+      isBold,
+      color: { r: 0, g: 0, b: 0 },
       leftPercent,
       topPercent,
       widthPercent,

@@ -126,7 +126,7 @@ export function MobileNav() {
     <nav
       aria-label="Mobile Navigation"
       style={{
-        paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))',
+        paddingBottom: 'max(8px, var(--safe-area-inset-bottom, 8px), env(safe-area-inset-bottom, 8px))',
         transform: 'translateZ(0)',
         WebkitTransform: 'translateZ(0)',
         backfaceVisibility: 'hidden',

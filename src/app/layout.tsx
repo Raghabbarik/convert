@@ -154,8 +154,16 @@ export default function RootLayout({
                 }
                 const tcMeta = document.getElementById('theme-color-meta');
                 if (tcMeta) tcMeta.content = isDark ? '#18181b' : '#f0f0f4';
-                if (window.AndroidSystemBars && window.AndroidSystemBars.setSystemBars) {
-                  window.AndroidSystemBars.setSystemBars(isDark);
+                if (window.AndroidSystemBars) {
+                  if (window.AndroidSystemBars.setSystemBars) {
+                    window.AndroidSystemBars.setSystemBars(isDark);
+                  }
+                  if (window.AndroidSystemBars.getTopInset) {
+                    const top = window.AndroidSystemBars.getTopInset();
+                    const bottom = window.AndroidSystemBars.getBottomInset();
+                    if (top > 0) document.documentElement.style.setProperty('--safe-area-inset-top', top + 'px');
+                    if (bottom > 0) document.documentElement.style.setProperty('--safe-area-inset-bottom', bottom + 'px');
+                  }
                 }
               } catch (e) {}
             `,

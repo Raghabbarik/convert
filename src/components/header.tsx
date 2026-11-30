@@ -45,7 +45,7 @@ export function Header({ onSearchChange }: HeaderProps) {
 
   return (
     <header
-      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      style={{ paddingTop: 'max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))' }}
       className="sticky top-0 z-50 w-full border-b border-border/80 bg-background"
     >
       <div className="container flex h-16 items-center justify-between gap-4">
