@@ -71,6 +71,11 @@ public class MainActivity extends BridgeActivity {
             window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(false);
+                window.setStatusBarContrastEnforced(false);
+            }
+
             int color = isDark ? 0xFF09090B : 0xFFFFFFFF;
             window.setStatusBarColor(color);
             window.setNavigationBarColor(color);
@@ -78,8 +83,8 @@ public class MainActivity extends BridgeActivity {
             WindowInsetsControllerCompat insetsController =
                 WindowCompat.getInsetsController(window, window.getDecorView());
             if (insetsController != null) {
-                // In light mode (!isDark is true): dark status bar icons (clock, battery, notifications)
-                // In dark mode (!isDark is false): light status bar icons (white)
+                // In light mode (!isDark is true): dark status bar icons & dark navigation bar handle/buttons
+                // In dark mode (!isDark is false): light status bar icons & white navigation bar handle/buttons
                 insetsController.setAppearanceLightStatusBars(!isDark);
                 insetsController.setAppearanceLightNavigationBars(!isDark);
             }
