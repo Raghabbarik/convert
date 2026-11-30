@@ -6,7 +6,7 @@ export function syncSystemBars(theme: 'light' | 'dark') {
   if (typeof window === 'undefined') return;
 
   const isDark = theme === 'dark';
-  const color = isDark ? '#09090b' : '#ffffff';
+  const color = isDark ? '#18181b' : '#f0f0f4';
 
   // 1. Update web <meta name="theme-color"> for mobile Chrome, Safari, Samsung Internet
   try {

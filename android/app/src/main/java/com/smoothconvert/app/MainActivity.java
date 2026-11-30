@@ -111,7 +111,8 @@ public class MainActivity extends BridgeActivity {
                     window.setStatusBarContrastEnforced(false);
                 }
 
-                int color = isDark ? 0xFF09090B : 0xFFFFFFFF;
+                // Exact match with app CSS theme: #F0F0F4 (Light background) and #18181B (Dark background)
+                int color = isDark ? 0xFF18181B : 0xFFF0F0F4;
                 window.setStatusBarColor(color);
                 window.setNavigationBarColor(color);
                 window.setBackgroundDrawable(new ColorDrawable(color));
