@@ -56,16 +56,26 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => (
+>(({ side = "right", className, children, style, ...props }, ref) => (
   <SheetPortal>
     <SheetOverlay />
     <SheetPrimitive.Content
       ref={ref}
+      style={{
+        paddingTop: 'max(16px, calc(var(--safe-area-inset-top, 0px) + 12px), calc(env(safe-area-inset-top, 0px) + 12px))',
+        paddingBottom: 'max(16px, calc(var(--safe-area-inset-bottom, 0px) + 16px), calc(env(safe-area-inset-bottom, 0px) + 16px))',
+        ...style,
+      }}
       className={cn(sheetVariants({ side }), className)}
       {...props}
     >
       {children}
-      <SheetPrimitive.Close className="absolute right-4 top-4 rounded-full p-1 opacity-70 ring-offset-background transition-opacity hover:opacity-100 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary">
+      <SheetPrimitive.Close
+        style={{
+          top: 'max(14px, calc(var(--safe-area-inset-top, 0px) + 10px), calc(env(safe-area-inset-top, 0px) + 10px))',
+        }}
+        className="absolute right-4 rounded-full p-1 opacity-70 ring-offset-background transition-opacity hover:opacity-100 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
+      >
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </SheetPrimitive.Close>

@@ -25,6 +25,9 @@ export interface ModifiedTextItem {
   id: string;
   originalText: string;
   newText: string;
+  offsetX?: number; // User manual position shift in X (points)
+  offsetY?: number; // User manual position shift in Y (points)
+  maskPadding?: number; // Extra coverage for background whiteout mask
   // PDF coordinates for whiteout mask over original text
   whiteout: {
     x: number;
@@ -229,13 +232,17 @@ export async function applyAdvancedPdfEdits(
     // 2. Apply Modified text items (whiteout the original text + render new text)
     if (pageState.modifiedItems && pageState.modifiedItems.length > 0) {
       for (const mod of pageState.modifiedItems) {
+        const offX = mod.offsetX || 0;
+        const offY = mod.offsetY || 0;
+        const pad = mod.maskPadding !== undefined ? mod.maskPadding : 2;
+
         // A. Mask the original text box
         const wc = mod.whiteout.color || { r: 255, g: 255, b: 255 };
         page.drawRectangle({
-          x: mod.whiteout.x - 1,
-          y: mod.whiteout.y - 2,
-          width: mod.whiteout.width + 3,
-          height: mod.whiteout.height + 4,
+          x: mod.whiteout.x - pad,
+          y: mod.whiteout.y - pad,
+          width: mod.whiteout.width + pad * 2,
+          height: mod.whiteout.height + pad * 2,
           color: rgb(wc.r / 255, wc.g / 255, wc.b / 255),
         });
 
@@ -254,8 +261,8 @@ export async function applyAdvancedPdfEdits(
           const fontSize = mod.textPos.fontSize || 12;
 
           page.drawText(safeText, {
-            x: mod.textPos.x,
-            y: mod.textPos.y,
+            x: mod.textPos.x + offX,
+            y: mod.textPos.y + offY,
             size: fontSize,
             font,
             color: rgb(col.r / 255, col.g / 255, col.b / 255),

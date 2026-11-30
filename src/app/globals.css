@@ -86,6 +86,15 @@
     -ms-overflow-style: none;  /* IE and Edge */
     scrollbar-width: none;  /* Firefox */
   }
+
+  /* Prevent unfilled ad empty white gaps */
+  ins.adsbygoogle {
+    background-color: transparent !important;
+  }
+  ins.adsbygoogle[data-ad-status="unfilled"],
+  ins.adsbygoogle:empty {
+    display: none !important;
+  }
 }
 
 /* ========================================================================= */

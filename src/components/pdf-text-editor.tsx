@@ -18,6 +18,11 @@ import {
   Bold,
   Eye,
   FileText,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Move,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -294,6 +299,107 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
     });
     setSelectedItemId(null);
     setEditingItemId(null);
+  };
+
+  // Nudge selected item position manually (Left, Right, Up, Down)
+  const nudgeItemPosition = (itemId: string, deltaX: number, deltaY: number) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage] || {
+        pageNumber: currentPage,
+        modifiedItems: [],
+        whiteouts: [],
+        customAnnotations: [],
+      };
+
+      // 1. If scanned item is already modified, update its offsets
+      const modIndex = page.modifiedItems.findIndex((m) => m.id === itemId);
+      if (modIndex !== -1) {
+        const item = page.modifiedItems[modIndex];
+        const newMods = [...page.modifiedItems];
+        newMods[modIndex] = {
+          ...item,
+          offsetX: (item.offsetX || 0) + deltaX,
+          offsetY: (item.offsetY || 0) + deltaY,
+        };
+        return {
+          ...prev,
+          [currentPage]: { ...page, modifiedItems: newMods },
+        };
+      }
+
+      // 2. If scanned item was NOT modified yet, automatically create modification entry so nudge takes effect
+      const scanned = scannedItems.find((s) => s.id === itemId);
+      if (scanned) {
+        const newMod = {
+          id: scanned.id,
+          originalText: scanned.text,
+          newText: scanned.text,
+          offsetX: deltaX,
+          offsetY: deltaY,
+          maskPadding: 2,
+          whiteout: {
+            x: scanned.pdfX - 1,
+            y: scanned.pdfY - 2,
+            width: scanned.pdfWidth + 3,
+            height: scanned.pdfHeight + 4,
+          },
+          textPos: {
+            x: scanned.pdfX,
+            y: scanned.pdfY,
+            fontSize,
+            color: fontColor,
+            isBold,
+            fontFamily,
+          },
+        };
+        return {
+          ...prev,
+          [currentPage]: {
+            ...page,
+            modifiedItems: [...page.modifiedItems, newMod],
+          },
+        };
+      }
+
+      // 3. Custom annotation nudge
+      const annIndex = page.customAnnotations.findIndex((a) => a.id === itemId);
+      if (annIndex !== -1) {
+        const ann = page.customAnnotations[annIndex];
+        const stepX = (deltaX / pageDimensions.width) * 100;
+        const stepY = (deltaY / pageDimensions.height) * 100;
+        const newAnns = [...page.customAnnotations];
+        newAnns[annIndex] = {
+          ...ann,
+          xPercent: Math.max(0, Math.min(100, ann.xPercent + stepX)),
+          yPercent: Math.max(0, Math.min(100, ann.yPercent + stepY)),
+        };
+        return {
+          ...prev,
+          [currentPage]: { ...page, customAnnotations: newAnns },
+        };
+      }
+
+      return prev;
+    });
+  };
+
+  // Adjust whiteout mask padding to cover underlying letters cleanly without overlapping neighbors
+  const adjustMaskPadding = (itemId: string, deltaPad: number) => {
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage];
+      if (!page) return prev;
+      const modIndex = page.modifiedItems.findIndex((m) => m.id === itemId);
+      if (modIndex === -1) return prev;
+      const item = page.modifiedItems[modIndex];
+      const curPad = item.maskPadding !== undefined ? item.maskPadding : 2;
+      const newPad = Math.max(0, Math.min(20, curPad + deltaPad));
+      const newMods = [...page.modifiedItems];
+      newMods[modIndex] = { ...item, maskPadding: newPad };
+      return {
+        ...prev,
+        [currentPage]: { ...page, modifiedItems: newMods },
+      };
+    });
   };
 
   // Add new custom annotation on click
@@ -651,6 +757,87 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                 ))}
               </div>
             </div>
+
+            {/* Manual Position Nudge Controls (User can change position manually) */}
+            <div className="flex items-center gap-1.5 pl-2 border-l border-border/60">
+              <Label className="text-[11px] text-muted-foreground flex items-center gap-1" title="Adjust position manually">
+                <Move className="w-3 h-3 text-primary" />
+                <span>Move:</span>
+              </Label>
+              <div className="flex items-center gap-0.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => nudgeItemPosition(selectedItemId, -2, 0)}
+                  className="h-7 w-7 p-0 rounded-lg text-xs"
+                  title="Move Left (←)"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => nudgeItemPosition(selectedItemId, 2, 0)}
+                  className="h-7 w-7 p-0 rounded-lg text-xs"
+                  title="Move Right (→)"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => nudgeItemPosition(selectedItemId, 0, 2)}
+                  className="h-7 w-7 p-0 rounded-lg text-xs"
+                  title="Move Up (↑)"
+                >
+                  <ArrowUp className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => nudgeItemPosition(selectedItemId, 0, -2)}
+                  className="h-7 w-7 p-0 rounded-lg text-xs"
+                  title="Move Down (↓)"
+                >
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+
+            {/* Mask Size / Coverage Padding */}
+            {!selectedItemId.startsWith('custom-') && (
+              <div className="flex items-center gap-1.5 pl-2 border-l border-border/60">
+                <Label className="text-[11px] text-muted-foreground" title="Adjust white mask width to cover original letters without overlapping neighboring words">
+                  Mask Size:
+                </Label>
+                <div className="flex items-center gap-0.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => adjustMaskPadding(selectedItemId, -1)}
+                    className="h-7 w-7 p-0 text-xs rounded-lg"
+                    title="Narrower mask"
+                  >
+                    -
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => adjustMaskPadding(selectedItemId, 1)}
+                    className="h-7 w-7 p-0 text-xs rounded-lg"
+                    title="Wider mask coverage"
+                  >
+                    +
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Delete / Revert button */}
@@ -769,6 +956,9 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
               const isEditing = editingItemId === item.id;
               const isSelected = selectedItemId === item.id;
               const displayText = mod ? mod.newText : item.text;
+              const offX = (mod?.offsetX || 0) * zoom;
+              const offY = (mod?.offsetY || 0) * zoom;
+              const pad = mod?.maskPadding !== undefined ? mod.maskPadding : 2;
 
               return (
                 <div
@@ -782,6 +972,8 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                     top: `${item.topPercent}%`,
                     minWidth: `${item.widthPercent}%`,
                     minHeight: `${item.heightPercent}%`,
+                    transform: mod && (offX !== 0 || offY !== 0) ? `translate(${offX}px, ${-offY}px)` : undefined,
+                    padding: mod ? `${pad}px ${pad + 1}px` : undefined,
                     fontSize: `${(mod ? mod.textPos.fontSize : item.fontSize) * zoom}px`,
                     color: mod
                       ? `rgb(${mod.textPos.color.r}, ${mod.textPos.color.g}, ${mod.textPos.color.b})`
