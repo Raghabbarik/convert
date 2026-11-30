@@ -1,5 +1,8 @@
 package com.smoothconvert.app;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ContentResolver;
@@ -18,6 +21,7 @@ import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -72,8 +76,8 @@ public class MainActivity extends BridgeActivity {
         // Create download notification channel on Android 8.0+
         createNotificationChannel();
 
-        // Apply system bar theme immediately
-        applySystemBarTheme(currentIsDark);
+        // Apply initial system bar theme immediately without animation
+        applySystemBarTheme(currentIsDark, false);
 
         // Native JS interfaces for real-time bar color switching and direct mobile file downloads
         if (getBridge() != null && getBridge().getWebView() != null) {
@@ -86,7 +90,8 @@ public class MainActivity extends BridgeActivity {
                         .edit()
                         .putBoolean(KEY_IS_DARK, isDark)
                         .apply();
-                    runOnUiThread(() -> applySystemBarTheme(isDark));
+                    // Smoothly animate system bars in sync with web view circular ripple animation
+                    runOnUiThread(() -> applySystemBarTheme(isDark, true));
                 }
             }, "AndroidSystemBars");
 
@@ -94,22 +99,22 @@ public class MainActivity extends BridgeActivity {
         }
 
         // Post-splash delayed checks to guarantee status bar color settles on OEM ROMs (Realme/Oppo/Xiaomi)
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark), 150);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark), 600);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark), 1500);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark, false), 150);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark, false), 600);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark, false), 1500);
     }
 
     @Override
     public void onResume() {
         super.onResume();
-        applySystemBarTheme(currentIsDark);
+        applySystemBarTheme(currentIsDark, false);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            applySystemBarTheme(currentIsDark);
+            applySystemBarTheme(currentIsDark, false);
         }
     }
 
@@ -128,7 +133,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void applySystemBarTheme(final boolean isDark) {
+    private void applySystemBarTheme(final boolean isDark, final boolean animated) {
         runOnUiThread(() -> {
             try {
                 Window window = getWindow();
@@ -149,41 +154,79 @@ public class MainActivity extends BridgeActivity {
                 // Exact match with app CSS theme:
                 // Light mode: #F0F0F4
                 // Dark mode:  #18181B
-                int color = isDark ? 0xFF18181B : 0xFFF0F0F4;
-                window.setStatusBarColor(color);
-                window.setNavigationBarColor(color);
-                window.setBackgroundDrawable(new ColorDrawable(color));
+                final int targetColor = isDark ? 0xFF18181B : 0xFFF0F0F4;
+                final int currentColor = window.getStatusBarColor();
 
-                // Android modern InsetsController for light/dark icon appearances
-                WindowInsetsControllerCompat insetsController =
-                    WindowCompat.getInsetsController(window, decorView);
-                if (insetsController != null) {
-                    // In light mode: dark icons on light bar (!isDark = true)
-                    // In dark mode: light icons on dark bar (!isDark = false)
-                    insetsController.setAppearanceLightStatusBars(!isDark);
-                    insetsController.setAppearanceLightNavigationBars(!isDark);
-                }
+                if (animated && currentColor != 0 && currentColor != targetColor) {
+                    // Fluid color animation in perfect unison with the 500ms web circular ripple
+                    ValueAnimator colorAnim = ValueAnimator.ofArgb(currentColor, targetColor);
+                    colorAnim.setDuration(450);
+                    colorAnim.setInterpolator(new AccelerateDecelerateInterpolator());
+                    colorAnim.addUpdateListener(animator -> {
+                        int val = (int) animator.getAnimatedValue();
+                        window.setStatusBarColor(val);
+                        window.setNavigationBarColor(val);
+                        window.setBackgroundDrawable(new ColorDrawable(val));
+                    });
+                    colorAnim.addListener(new AnimatorListenerAdapter() {
+                        @Override
+                        public void onAnimationEnd(Animator animation) {
+                            window.setStatusBarColor(targetColor);
+                            window.setNavigationBarColor(targetColor);
+                            window.setBackgroundDrawable(new ColorDrawable(targetColor));
+                            updateBarIconBrightness(window, decorView, isDark);
+                        }
+                    });
 
-                // Compatibility fallback for API < 30
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                    int flags = decorView.getSystemUiVisibility();
-                    if (!isDark) {
-                        flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                        }
-                    } else {
-                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                        }
-                    }
-                    decorView.setSystemUiVisibility(flags);
+                    // Invert icon brightness at midpoint (~220ms) as the color crosses the contrast threshold
+                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                        updateBarIconBrightness(window, decorView, isDark);
+                    }, 220);
+
+                    colorAnim.start();
+                } else {
+                    window.setStatusBarColor(targetColor);
+                    window.setNavigationBarColor(targetColor);
+                    window.setBackgroundDrawable(new ColorDrawable(targetColor));
+                    updateBarIconBrightness(window, decorView, isDark);
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             }
         });
+    }
+
+    private void updateBarIconBrightness(Window window, View decorView, boolean isDark) {
+        try {
+            // Android modern InsetsController for light/dark icon appearances
+            WindowInsetsControllerCompat insetsController =
+                WindowCompat.getInsetsController(window, decorView);
+            if (insetsController != null) {
+                // In light mode: dark icons on light bar (!isDark = true)
+                // In dark mode: light icons on dark bar (!isDark = false)
+                insetsController.setAppearanceLightStatusBars(!isDark);
+                insetsController.setAppearanceLightNavigationBars(!isDark);
+            }
+
+            // Compatibility fallback for API < 30
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                int flags = decorView.getSystemUiVisibility();
+                if (!isDark) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                decorView.setSystemUiVisibility(flags);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
     }
 
     public class AndroidDownloader {

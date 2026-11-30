@@ -125,11 +125,19 @@ export function MobileNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))' }}
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border/80 px-2 pt-1.5 shadow-lg select-none touch-manipulation"
+      style={{
+        paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))',
+        transform: 'translateZ(0)',
+        WebkitTransform: 'translateZ(0)',
+        backfaceVisibility: 'hidden',
+        WebkitBackfaceVisibility: 'hidden',
+        contain: 'layout paint',
+      }}
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border/80 px-1 pt-1 shadow-lg select-none"
     >
-      <div className="flex items-center justify-around max-w-md mx-auto">
-        {navItems.map(item => {
+      {/* Fixed 5-column grid guarantees zero horizontal layout shift or vibrating when switching tabs */}
+      <div className="grid grid-cols-5 items-end max-w-md mx-auto h-[50px]">
+        {navItems.map((item) => {
           const Icon = item.icon;
           if (item.highlight) {
             return (
@@ -137,12 +145,12 @@ export function MobileNav() {
                 key={item.label}
                 href={item.href}
                 prefetch={true}
-                className="flex flex-col items-center -mt-5 group select-none touch-manipulation active:scale-90 transition-transform duration-75"
+                className="flex flex-col items-center justify-center w-full h-full select-none"
               >
-                <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-primary to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-primary/30 group-hover:scale-105 transition-transform">
+                <div className="w-12 h-12 -mt-5 rounded-full bg-gradient-to-tr from-primary to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-primary/30 transition-transform active:scale-95 duration-75">
                   <Icon className="w-6 h-6" />
                 </div>
-                <span className="text-[10px] font-semibold text-primary mt-1">
+                <span className="text-[10px] font-medium text-primary mt-0.5 leading-none">
                   {item.label}
                 </span>
               </Link>
@@ -155,15 +163,29 @@ export function MobileNav() {
               href={item.href}
               prefetch={true}
               onClick={item.onClick}
-              className={cn(
-                'flex flex-col items-center justify-center py-1 px-3 min-w-[54px] min-h-[46px] rounded-xl transition-all duration-75 select-none touch-manipulation active:scale-90 active:opacity-75',
-                item.isActive
-                  ? 'text-primary font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              )}
+              className="flex flex-col items-center justify-center w-full h-full py-1 select-none transition-colors duration-150"
             >
-              <Icon className={cn('w-5 h-5 mb-0.5 transition-transform duration-75', item.isActive && 'scale-110')} />
-              <span className="text-[10px] font-medium leading-none">{item.label}</span>
+              <div className="relative flex items-center justify-center w-6 h-6 mb-0.5">
+                <Icon
+                  className={cn(
+                    'w-5 h-5 transition-colors duration-150',
+                    item.isActive ? 'text-primary' : 'text-muted-foreground'
+                  )}
+                />
+              </div>
+              <span
+                className={cn(
+                  'text-[10px] leading-none transition-colors duration-150',
+                  item.isActive ? 'text-primary font-semibold' : 'text-muted-foreground font-medium'
+                )}
+              >
+                {item.label}
+              </span>
+              {item.isActive ? (
+                <span className="w-1 h-1 rounded-full bg-primary mt-1" />
+              ) : (
+                <span className="w-1 h-1 rounded-full bg-transparent mt-1" />
+              )}
             </Link>
           );
         })}

@@ -26,7 +26,6 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   const toggleTheme = (event: React.MouseEvent<HTMLButtonElement>) => {
     const next = theme === 'light' ? 'dark' : 'light';
-    syncSystemBars(next);
 
     const doc = document as any;
     const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -40,6 +39,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       } else {
         document.documentElement.classList.remove('dark');
       }
+      syncSystemBars(next);
       return;
     }
 
@@ -66,6 +66,9 @@ export function ThemeToggle({ className }: { className?: string }) {
     });
 
     transition.ready.then(() => {
+      // Sync system bars simultaneously as the visual circular ripple begins!
+      syncSystemBars(next);
+
       const clipPath = [
         `circle(0px at ${x}px ${y}px)`,
         `circle(${endRadius}px at ${x}px ${y}px)`,
@@ -82,6 +85,12 @@ export function ThemeToggle({ className }: { className?: string }) {
         }
       );
     });
+
+    if (transition.finished) {
+      transition.finished.then(() => {
+        syncSystemBars(next);
+      });
+    }
   };
 
   return (
