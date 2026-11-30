@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { Footer } from '@/components/footer';
 import { MobileNav } from '@/components/mobile-nav';
 import { Toaster } from '@/components/ui/toaster';
+import { AdmobProvider } from '@/components/admob-provider';
 import './globals.css';
 
 const siteUrl = 'https://smoothconvert.vercel.app';
@@ -187,6 +188,7 @@ export default function RootLayout({
         </div>
         <MobileNav />
         <Toaster />
+        <AdmobProvider />
       </body>
     </html>
   );
