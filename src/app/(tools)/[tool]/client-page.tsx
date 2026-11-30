@@ -128,6 +128,12 @@ import { CameraScanner } from '@/components/camera-scanner';
 import { enhanceDocumentFile, type DocumentScanFilter } from '@/lib/document-enhancer';
 import { getTransferredFile } from '@/lib/file-transfer-store';
 import { notifyUserTaskComplete, requestNotificationPermission, isNativeApp } from '@/lib/native-app-bridge';
+import {
+  compressImageForStorage,
+  preparePdfForStorage,
+  uploadToSupabaseStorage,
+  type CompressionResult,
+} from '@/lib/supabase-qr';
 
 // Standalone in-browser fallback for PDF summarizer (client-side compatible)
 async function summarizePdf(_input: { pdfDataUri: string }): Promise<{ summary: string }> {
@@ -315,13 +321,21 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [certPreviewQr, setCertPreviewQr] = useState<string | null>(null);
   const [certVerifyUrl, setCertVerifyUrl] = useState<string | null>(null);
 
-  // QR Code Converter & Generator states (100% Static & Client-Side, Zero Database)
+  // QR Code Converter & Generator states (Supabase Cloud + Zero Database Hybrid)
   const [qrTab, setQrTab] = useState<'url' | 'text' | 'image'>('url');
   const [qrUrl, setQrUrl] = useState('');
   const [qrText, setQrText] = useState('');
   const [qrUploadedUrl, setQrUploadedUrl] = useState('');
   const [qrUploadedFile, setQrUploadedFile] = useState<File | null>(null);
   const [qrUploadedFileDataUrl, setQrUploadedFileDataUrl] = useState<string | null>(null);
+  const [qrSupabasePublicUrl, setQrSupabasePublicUrl] = useState<string | null>(null);
+  const [qrIsUploadingSupabase, setQrIsUploadingSupabase] = useState(false);
+  const [qrCompressionInfo, setQrCompressionInfo] = useState<{
+    originalSize: number;
+    compressedSize: number;
+    savingsPercent: number;
+  } | null>(null);
+  const [qrSupabaseError, setQrSupabaseError] = useState<string | null>(null);
   const [qrFileDetails, setQrFileDetails] = useState('');
   const [qrFileNote, setQrFileNote] = useState('');
   const [qrFileDimensions, setQrFileDimensions] = useState<string | null>(null);
@@ -458,6 +472,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       return qrText.trim();
     }
     if (qrTab === 'image') {
+      if (qrSupabasePublicUrl) {
+        return qrSupabasePublicUrl;
+      }
       if (qrUploadedUrl.trim()) {
         let url = qrUploadedUrl.trim();
         if (!url.startsWith('http://') && !url.startsWith('https://') && url.includes('.')) {
@@ -473,40 +490,54 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       }
     }
     return '';
-  }, [qrTab, qrUrl, qrText, qrUploadedUrl, qrUploadedFile, qrFileDetails, qrFileNote]);
+  }, [qrTab, qrUrl, qrText, qrUploadedUrl, qrUploadedFile, qrFileDetails, qrFileNote, qrSupabasePublicUrl]);
 
   const handleQrFileUpload = async (file: File) => {
     try {
       setQrUploadedFile(file);
+      setQrSupabasePublicUrl(null);
+      setQrSupabaseError(null);
+      setQrCompressionInfo(null);
       setError(null);
 
-      // Local preview dataUrl in browser memory only (never uploaded)
-      let dimensions = '';
-      if (file.type.startsWith('image/')) {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = ev => resolve(ev.target?.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        setQrUploadedFileDataUrl(dataUrl);
-
-        await new Promise<void>((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            dimensions = `${img.width}x${img.height} px`;
-            setQrFileDimensions(dimensions);
-            resolve();
-          };
-          img.onerror = () => resolve();
-          img.src = dataUrl;
-        });
-      } else {
-        setQrUploadedFileDataUrl(null);
-        setQrFileDimensions(null);
+      // Check max size: only small files (up to 2MB)
+      if (file.size > 2 * 1024 * 1024) {
+        throw new Error(
+          `File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds 2MB limit. Only small PDFs or images are accepted to minimize storage.`
+        );
       }
 
-      // Compute client-side SHA-256 fingerprint for verification
+      setQrIsUploadingSupabase(true);
+
+      // 1. Storage minimization technology: Compress images client-side
+      let compressedResult: CompressionResult;
+      if (file.type.startsWith('image/')) {
+        compressedResult = await compressImageForStorage(file);
+        setQrCompressionInfo({
+          originalSize: compressedResult.originalSize,
+          compressedSize: compressedResult.compressedSize,
+          savingsPercent: compressedResult.savingsPercent,
+        });
+      } else if (file.type === 'application/pdf' || file.name.endsWith('.pdf')) {
+        compressedResult = await preparePdfForStorage(file);
+        setQrCompressionInfo({
+          originalSize: file.size,
+          compressedSize: file.size,
+          savingsPercent: 0,
+        });
+      } else {
+        throw new Error('Please select an Image (JPG, PNG, WebP) or small PDF document.');
+      }
+
+      // 2. Generate local preview dataUrl for instant display
+      if (file.type.startsWith('image/')) {
+        const previewUrl = URL.createObjectURL(compressedResult.blob);
+        setQrUploadedFileDataUrl(previewUrl);
+      } else {
+        setQrUploadedFileDataUrl(null);
+      }
+
+      // 3. Compute client-side SHA-256 fingerprint for verification
       let shortHash = '';
       try {
         const buffer = await file.arrayBuffer();
@@ -518,29 +549,42 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         shortHash = Math.random().toString(36).substring(2, 10);
       }
 
-      // Build static formatted text details
-      const details = [
-        `📄 SmoothConvert Verified Document`,
-        `Name: ${file.name}`,
-        `Type: ${file.type || 'Document'}`,
-        dimensions ? `Dimensions: ${dimensions}` : null,
-        `Size: ${formatBytes(file.size)}`,
-        `SHA-256: ${shortHash}`,
-        `Security: 100% In-Browser Static QR (No Database)`,
-      ].filter(Boolean).join('\n');
-
-      setQrFileDetails(details);
-      toast({
-        title: 'Static QR Code Ready!',
-        description: 'File details encoded directly into the QR code matrix. Zero database, 100% private.',
-      });
+      // 4. Upload to Supabase Storage
+      try {
+        const { publicUrl } = await uploadToSupabaseStorage(compressedResult);
+        setQrSupabasePublicUrl(publicUrl);
+        setQrFileDetails(publicUrl);
+        toast({
+          title: 'Uploaded to Supabase Cloud! ☁️',
+          description: `QR code generated. Scans will open your ${compressedResult.mimeType.includes('pdf') ? 'PDF' : 'image'} directly from Supabase.`,
+        });
+      } catch (uploadErr: any) {
+        console.warn('Supabase storage upload notice:', uploadErr.message);
+        setQrSupabaseError(uploadErr.message);
+        const details = [
+          `📄 SmoothConvert Document`,
+          `Name: ${file.name}`,
+          `Type: ${file.type || 'Document'}`,
+          `Size: ${formatBytes(compressedResult.compressedSize)}`,
+          `SHA-256: ${shortHash}`,
+        ].filter(Boolean).join('\n');
+        setQrFileDetails(details);
+        toast({
+          title: 'Supabase Storage Notice',
+          description: uploadErr.message,
+          variant: 'destructive',
+        });
+      }
     } catch (err: any) {
       console.error('QR file processing error:', err);
+      setError(err.message);
       toast({
-        title: 'Error reading file',
-        description: err.message || 'Could not read file details.',
+        title: 'File Rejected',
+        description: err.message,
         variant: 'destructive',
       });
+    } finally {
+      setQrIsUploadingSupabase(false);
     }
   };
 
@@ -791,7 +835,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       isMounted = false;
       clearTimeout(timer);
     };
-  }, [tool.slug, qrTab, qrUrl, qrText, qrUploadedUrl, qrUploadedFile, qrFileDetails, qrFileNote, qrColor, qrBgColor, qrErrorCorrection, qrEnableCenterLogo, qrLogoDataUrl, getEffectiveQrContent]);
+  }, [tool.slug, qrTab, qrUrl, qrText, qrUploadedUrl, qrUploadedFile, qrFileDetails, qrFileNote, qrColor, qrBgColor, qrErrorCorrection, qrEnableCenterLogo, qrLogoDataUrl, qrSupabasePublicUrl, getEffectiveQrContent]);
 
   const onFileChange = (newFiles: File[]) => {
     if (isMultiFile) {
@@ -2341,7 +2385,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
                 {/* Input Type Selector Tabs */}
                 <Tabs value={qrTab} onValueChange={(val: any) => setQrTab(val)} className="w-full">
-                  <TabsList className="grid grid-cols-2 w-full h-11 bg-muted/60 p-1 rounded-xl">
+                  <TabsList className="grid grid-cols-3 w-full h-11 bg-muted/60 p-1 rounded-xl">
                     <TabsTrigger value="url" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <LinkIcon className="w-3.5 h-3.5" />
                       Link / URL
@@ -2349,6 +2393,10 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     <TabsTrigger value="text" className="text-xs font-semibold gap-1.5 rounded-lg">
                       <Type className="w-3.5 h-3.5" />
                       Text
+                    </TabsTrigger>
+                    <TabsTrigger value="image" className="text-xs font-semibold gap-1.5 rounded-lg">
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Image / PDF to QR
                     </TabsTrigger>
                   </TabsList>
 
@@ -2408,22 +2456,22 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     />
                   </TabsContent>
 
-                  {/* Image / Document File Tab Content (100% Static Client-Side, No Database) */}
+                  {/* Image / Document File Tab Content (Supabase Cloud + Client-Side Compression) */}
                   <TabsContent value="image" className="space-y-4 pt-3">
                     <div>
                       <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                         <ImageIcon className="w-4 h-4 text-primary" />
-                        Static Image & Document QR Code (Zero Database)
+                        Image & PDF to QR Code (Supabase Cloud)
                       </Label>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Directly encodes your file details into the QR code matrix using client-side JavaScript. Nothing is saved on our servers or in any database. When scanned by Google Lens or standard phone cameras, the details appear immediately.
+                        Upload small photos or documents (≤ 2MB). Images are automatically compressed using WebP to minimize storage (saving up to 98% space). When scanned by any camera, the QR code opens the file directly in the browser.
                       </p>
                     </div>
 
                     <input
                       ref={qrFileInputRef}
                       type="file"
-                      accept="image/*,application/pdf,text/*"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
                       className="hidden"
                       onChange={e => {
                         const file = e.target.files?.[0];
@@ -2447,21 +2495,33 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                                 <FileText className="w-7 h-7" />
                               </div>
                             )}
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-1.5">
-                                <Badge className="bg-emerald-600 text-white text-[10px] px-1.5 py-0">
-                                  ✓ Static QR Ready
-                                </Badge>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {formatBytes(qrUploadedFile.size)}
-                                </span>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {qrIsUploadingSupabase ? (
+                                  <Badge className="bg-primary text-white text-[10px] px-2 py-0 animate-pulse flex items-center gap-1">
+                                    <Loader2 className="w-3 h-3 animate-spin" /> Uploading to Cloud...
+                                  </Badge>
+                                ) : qrSupabasePublicUrl ? (
+                                  <Badge className="bg-emerald-600 text-white text-[10px] px-2 py-0">
+                                    ✓ Cloud QR Active
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-[10px] px-2 py-0 text-amber-600">
+                                    Local Encoding
+                                  </Badge>
+                                )}
+                                {qrCompressionInfo && qrCompressionInfo.savingsPercent > 0 && (
+                                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+                                    ⚡ {qrCompressionInfo.savingsPercent}% Storage Saved
+                                  </Badge>
+                                )}
                               </div>
-                              <p className="text-xs font-bold text-foreground truncate max-w-[220px]">
+                              <p className="text-xs font-bold text-foreground truncate max-w-[200px]">
                                 {qrUploadedFile.name}
                               </p>
-                              {qrFileDimensions && (
-                                <p className="text-[10px] text-muted-foreground font-mono">
-                                  {qrFileDimensions}
+                              {qrCompressionInfo && (
+                                <p className="text-[10px] text-muted-foreground">
+                                  {formatBytes(qrCompressionInfo.originalSize)} → <span className="font-semibold text-emerald-600 dark:text-emerald-400">{formatBytes(qrCompressionInfo.compressedSize)}</span>
                                 </p>
                               )}
                             </div>
@@ -2474,6 +2534,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                             onClick={() => {
                               setQrUploadedFile(null);
                               setQrUploadedFileDataUrl(null);
+                              setQrSupabasePublicUrl(null);
+                              setQrSupabaseError(null);
+                              setQrCompressionInfo(null);
                               setQrFileDetails('');
                               setQrFileDimensions(null);
                               setQrFileHash(null);
@@ -2487,34 +2550,46 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                           </Button>
                         </div>
 
-                        {/* Encoded Static Payload Preview */}
-                        <div className="space-y-1">
-                          <Label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                            Data Encoded into Static QR Code:
-                          </Label>
-                          <div className="p-2.5 rounded-xl bg-background border border-border/70 text-[11px] font-mono text-muted-foreground whitespace-pre-wrap leading-relaxed select-all">
-                            {qrFileDetails}
+                        {/* Supabase Public URL Box */}
+                        {qrSupabasePublicUrl ? (
+                          <div className="space-y-1.5">
+                            <Label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground flex items-center gap-1">
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              Public Supabase Cloud Link (Encoded in QR):
+                            </Label>
+                            <div className="flex items-center gap-2">
+                              <Input
+                                readOnly
+                                value={qrSupabasePublicUrl}
+                                className="h-8 text-xs font-mono bg-background select-all"
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(qrSupabasePublicUrl);
+                                  toast({ title: 'Copied link to clipboard!' });
+                                }}
+                                className="h-8 px-2 text-xs shrink-0"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
                           </div>
-                        </div>
-
-                        {/* Optional Note or Direct Link */}
-                        <div className="space-y-1.5 pt-1">
-                          <Label className="text-[11px] font-semibold text-foreground">
-                            Optional Note or Cloud Link to Include:
-                          </Label>
-                          <Input
-                            type="text"
-                            value={qrFileNote}
-                            onChange={e => setQrFileNote(e.target.value)}
-                            placeholder="e.g. Google Drive link, reference ID, or caption"
-                            className="h-8 text-xs rounded-lg bg-background"
-                          />
-                        </div>
+                        ) : qrSupabaseError ? (
+                          <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs space-y-1">
+                            <p className="font-semibold text-[11px]">Notice: Supabase Bucket Setup</p>
+                            <p className="text-[10px] leading-relaxed">
+                              {qrSupabaseError}
+                            </p>
+                          </div>
+                        ) : null}
 
                         <div className="pt-2 border-t border-emerald-500/20 flex items-center justify-between text-xs">
                           <span className="text-[11px] text-muted-foreground flex items-center gap-1">
                             <Check className="w-3.5 h-3.5 text-emerald-600" />
-                            100% Client-Side Static QR • Scans offline with Google Lens & phone camera
+                            Scans directly with any smartphone camera or Google Lens
                           </span>
                         </div>
                       </div>
@@ -2528,13 +2603,13 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                             <UploadCloud className="w-5 h-5" />
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-foreground">Click to select image or document</p>
+                            <p className="text-xs font-bold text-foreground">Click to select small image or PDF</p>
                             <p className="text-[11px] text-muted-foreground mt-0.5">
-                              JPG, PNG, WebP, GIF, or PDF (Instant client-side encoding)
+                              JPG, PNG, WebP or PDF (Max 2MB file limit)
                             </p>
                           </div>
                           <span className="inline-block px-3 py-0.5 bg-muted/60 text-muted-foreground rounded-full text-[10px] font-medium">
-                            Zero Database • Details encoded directly into QR matrix
+                            Auto-compressed with WebP to minimize Supabase storage
                           </span>
                         </div>
 

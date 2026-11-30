@@ -161,12 +161,6 @@ export function HomeClient() {
         {/* HERO SECTION */}
         <section className="relative overflow-hidden pt-8 pb-6 md:pt-14 md:pb-8 border-b border-border/40 bg-gradient-to-b from-background via-muted/20 to-background">
           <div className="container mx-auto px-4 md:px-6 max-w-5xl text-center space-y-4 sm:space-y-6">
-            {/* Top Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-primary/20 bg-primary/5 text-primary text-xs sm:text-sm font-semibold tracking-wide shadow-sm">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>100% In-Browser & Private • No Server Limits</span>
-            </div>
-
             {/* Main Headline */}
             <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight font-headline text-foreground leading-[1.15]">
               SmoothConvert — All-in-One{' '}

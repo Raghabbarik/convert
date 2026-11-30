@@ -236,13 +236,15 @@ export async function applyAdvancedPdfEdits(
         const offY = mod.offsetY || 0;
         const pad = mod.maskPadding !== undefined ? mod.maskPadding : 2;
 
-        // A. Mask the original text box
+        // A. Mask the original text box cleanly (with descender and ascender margins)
         const wc = mod.whiteout.color || { r: 255, g: 255, b: 255 };
+        const baseFontSize = mod.textPos.fontSize || 12;
+        const maskHeight = Math.max(mod.whiteout.height, baseFontSize * 1.35);
         page.drawRectangle({
-          x: mod.whiteout.x - pad,
-          y: mod.whiteout.y - pad,
-          width: mod.whiteout.width + pad * 2,
-          height: mod.whiteout.height + pad * 2,
+          x: mod.whiteout.x - pad - 1,
+          y: mod.whiteout.y - pad - baseFontSize * 0.25,
+          width: mod.whiteout.width + pad * 2 + 2,
+          height: maskHeight + pad * 2 + 2,
           color: rgb(wc.r / 255, wc.g / 255, wc.b / 255),
         });
 

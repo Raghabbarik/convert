@@ -36,6 +36,7 @@ import {
   applyAdvancedPdfEdits,
 } from '@/lib/pdf-text-layer-engine';
 import { getPdfJs } from '@/lib/pdf-engine';
+import { downloadFile } from '@/lib/download-manager';
 
 interface PdfTextEditorProps {
   file: File;
@@ -186,6 +187,14 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
       return;
     }
 
+    // Auto-commit previous item if user was actively editing another word
+    if (editingItemId && editingItemId !== item.id) {
+      const activeItem = scannedItems.find((s) => s.id === editingItemId);
+      if (activeItem) {
+        saveTextModification(activeItem, inlineEditText);
+      }
+    }
+
     // Edit tool
     setSelectedItemId(item.id);
     setEditingItemId(item.id);
@@ -212,28 +221,35 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
       const filteredMods = page.modifiedItems.filter((m) => m.id !== item.id);
       const filteredWhiteouts = page.whiteouts.filter((w) => w.id !== `whiteout-${item.id}`);
 
-      // If text changed, store modification with whiteout mask
-      if (newText !== item.text) {
-        filteredMods.push({
-          id: item.id,
-          originalText: item.text,
-          newText,
-          whiteout: {
-            x: item.pdfX - 1,
-            y: item.pdfY - 2,
-            width: item.pdfWidth + 3,
-            height: item.pdfHeight + 4,
-          },
-          textPos: {
-            x: item.pdfX,
-            y: item.pdfY,
-            fontSize,
-            color: fontColor,
-            isBold,
-            fontFamily,
-          },
-        });
-      }
+      // Look up previous offsets and mask padding if set
+      const existingMod = page.modifiedItems.find((m) => m.id === item.id);
+      const offX = existingMod?.offsetX || 0;
+      const offY = existingMod?.offsetY || 0;
+      const maskPad = existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 2;
+
+      // Commit modification entry so it is permanently burned on save
+      filteredMods.push({
+        id: item.id,
+        originalText: item.text,
+        newText,
+        offsetX: offX,
+        offsetY: offY,
+        maskPadding: maskPad,
+        whiteout: {
+          x: item.pdfX - 1,
+          y: item.pdfY - 3,
+          width: item.pdfWidth + 4,
+          height: item.pdfHeight + 6,
+        },
+        textPos: {
+          x: item.pdfX,
+          y: item.pdfY,
+          fontSize,
+          color: fontColor,
+          isBold,
+          fontFamily,
+        },
+      });
 
       return {
         ...prev,
@@ -496,41 +512,63 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
     setIsSaving(true);
     setSaveProgress(10);
     try {
-      const editedBytes = await applyAdvancedPdfEdits(file, allPageEdits, (p) => setSaveProgress(p));
-      const outName = `edited-${file.name}`;
-
-      // 1. Trigger Android native download manager if running in Android app
-      try {
-        if (typeof window !== 'undefined' && (window as any).AndroidDownloader?.downloadBase64) {
-          let binary = '';
-          const len = editedBytes.byteLength;
-          for (let i = 0; i < len; i++) {
-            binary += String.fromCharCode(editedBytes[i]);
-          }
-          const base64 = btoa(binary);
-          (window as any).AndroidDownloader.downloadBase64(base64, outName, 'application/pdf');
+      // 1. Automatically commit any currently active text input before saving
+      let currentEdits = { ...allPageEdits };
+      if (editingItemId) {
+        const activeItem = scannedItems.find((s) => s.id === editingItemId);
+        if (activeItem) {
+          const page = currentEdits[currentPage] || {
+            pageNumber: currentPage,
+            modifiedItems: [],
+            whiteouts: [],
+            customAnnotations: [],
+          };
+          const filteredMods = page.modifiedItems.filter((m) => m.id !== activeItem.id);
+          const existingMod = page.modifiedItems.find((m) => m.id === activeItem.id);
+          filteredMods.push({
+            id: activeItem.id,
+            originalText: activeItem.text,
+            newText: inlineEditText,
+            offsetX: existingMod?.offsetX || 0,
+            offsetY: existingMod?.offsetY || 0,
+            maskPadding: existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 2,
+            whiteout: {
+              x: activeItem.pdfX - 1,
+              y: activeItem.pdfY - 3,
+              width: activeItem.pdfWidth + 4,
+              height: activeItem.pdfHeight + 6,
+            },
+            textPos: {
+              x: activeItem.pdfX,
+              y: activeItem.pdfY,
+              fontSize,
+              color: fontColor,
+              isBold,
+              fontFamily,
+            },
+          });
+          currentEdits[currentPage] = {
+            ...page,
+            modifiedItems: filteredMods,
+          };
+          setAllPageEdits(currentEdits);
+          setEditingItemId(null);
         }
-      } catch (nativeErr) {
-        console.warn('Native Android download warning:', nativeErr);
       }
 
-      // 2. Trigger browser direct download link for desktop/web
-      try {
-        const blob = new Blob([editedBytes], { type: 'application/pdf' });
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = outName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      } catch (browserErr) {
-        console.warn('Browser link download warning:', browserErr);
-      }
+      setSaveProgress(30);
+      const editedBytes = await applyAdvancedPdfEdits(file, currentEdits, (p) => setSaveProgress(p));
+      const outName = `edited-${file.name}`;
+      const blob = new Blob([editedBytes], { type: 'application/pdf' });
+      const blobUrl = URL.createObjectURL(blob);
+
+      // 2. Trigger download using Universal Downloader
+      await downloadFile(blobUrl, outName);
 
       // 3. Callback parent to transition to success state
       onSave(editedBytes, outName);
     } catch (err: any) {
+      console.error('Error saving edited PDF:', err);
       alert(`Error saving edited PDF: ${err.message || 'Unknown error'}`);
     } finally {
       setIsSaving(false);
@@ -1002,6 +1040,9 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                         autoFocus
                         value={inlineEditText}
                         onChange={(e) => setInlineEditText(e.target.value)}
+                        onBlur={() => {
+                          saveTextModification(item, inlineEditText);
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             saveTextModification(item, inlineEditText);

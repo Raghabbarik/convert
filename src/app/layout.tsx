@@ -93,10 +93,6 @@ const organizationJsonLd = {
   url: siteUrl,
   logo: `${siteUrl}/icon.svg`,
   description: '100% private in-browser PDF and image processing tools. Free online converter without server uploads.',
-  sameAs: [
-    'https://twitter.com',
-    'https://github.com',
-  ],
 };
 
 const websiteJsonLd = {

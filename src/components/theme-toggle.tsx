@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { syncSystemBars } from '@/lib/theme-bars';
+import { cn } from '@/lib/utils';
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -44,10 +45,10 @@ export function ThemeToggle({ className }: { className?: string }) {
       return;
     }
 
-    // Capture the exact origin point of the click (or center of the toggle button)
+    // Always use the exact center of the toggle button as origin
     const buttonRect = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX || buttonRect.left + buttonRect.width / 2;
-    const y = event.clientY || buttonRect.top + buttonRect.height / 2;
+    const x = buttonRect.left + buttonRect.width / 2;
+    const y = buttonRect.top + buttonRect.height / 2;
 
     // Calculate maximum distance to the furthest screen corner for full coverage
     const endRadius = Math.hypot(
@@ -94,7 +95,10 @@ export function ThemeToggle({ className }: { className?: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className={className}
+      className={cn(
+        "rounded-full p-2 select-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 focus-visible:outline-none shadow-none border-0 active:scale-90 transition-transform overflow-hidden [-webkit-tap-highlight-color:transparent]",
+        className
+      )}
       onClick={toggleTheme}
       title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       aria-label="Toggle theme"

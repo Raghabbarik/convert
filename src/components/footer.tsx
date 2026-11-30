@@ -92,7 +92,17 @@ export function Footer() {
 
         {/* Bottom copyright & legal links bar */}
         <div className="mt-12 border-t border-border/60 pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 pb-20 sm:pb-0">
-          <p>&copy; {currentYear} SmoothConvert. All rights reserved. Zero server uploads.</p>
+          <p>
+            &copy; {currentYear} SmoothConvert. All rights reserved. Zero server uploads. • Powered by{' '}
+            <a
+              href="https://raghabpostfolio.in"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-primary hover:underline underline-offset-2"
+            >
+              Raghab
+            </a>
+          </p>
           <div className="flex flex-wrap gap-4">
             <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
             <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
