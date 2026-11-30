@@ -30,7 +30,6 @@ export async function initializeAdMob(): Promise<boolean> {
 
   try {
     await AdMob.initialize({
-      testingDevices: ['EMULATOR'],
       initializeForTesting: ADMOB_CONFIG.isTesting,
     });
     isInitialized = true;
