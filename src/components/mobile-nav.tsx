@@ -131,12 +131,11 @@ export function MobileNav() {
         WebkitTransform: 'translateZ(0)',
         backfaceVisibility: 'hidden',
         WebkitBackfaceVisibility: 'hidden',
-        contain: 'layout paint',
       }}
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border/80 px-1 pt-1 shadow-lg select-none"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/98 backdrop-blur-md border-t border-border/80 px-2 pt-1 shadow-lg select-none"
     >
-      {/* Fixed 5-column grid guarantees zero horizontal layout shift or vibrating when switching tabs */}
-      <div className="grid grid-cols-5 items-end max-w-md mx-auto h-[50px]">
+      {/* 5-column grid guarantees zero horizontal layout shift or vibrating when switching tabs */}
+      <div className="grid grid-cols-5 items-end max-w-md mx-auto h-[54px]">
         {navItems.map((item) => {
           const Icon = item.icon;
           if (item.highlight) {
@@ -145,14 +144,26 @@ export function MobileNav() {
                 key={item.label}
                 href={item.href}
                 prefetch={true}
-                className="flex flex-col items-center justify-center w-full h-full select-none"
+                className="relative flex flex-col items-center justify-end w-full h-full pb-1.5 select-none group"
               >
-                <div className="w-12 h-12 -mt-5 rounded-full bg-gradient-to-tr from-primary to-indigo-600 text-white flex items-center justify-center shadow-lg shadow-primary/30 transition-transform active:scale-95 duration-75">
-                  <Icon className="w-6 h-6" />
+                {/* Floating Raised Action Button with cutout ring and perfectly centered camera logo */}
+                <div className="w-12 h-12 -mt-6 mb-1 rounded-full bg-gradient-to-tr from-primary via-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-lg shadow-primary/40 ring-4 ring-background transition-transform active:scale-90 duration-100 shrink-0">
+                  <Camera className="w-6 h-6 text-white stroke-[2.2]" />
                 </div>
-                <span className="text-[10px] font-medium text-primary mt-0.5 leading-none">
+                <span
+                  className={cn(
+                    'text-[10px] leading-none tracking-tight transition-colors duration-150',
+                    item.isActive ? 'text-primary font-bold' : 'text-primary font-semibold'
+                  )}
+                >
                   {item.label}
                 </span>
+                <span
+                  className={cn(
+                    'w-1 h-1 rounded-full mt-1 transition-all',
+                    item.isActive ? 'bg-primary scale-100' : 'bg-transparent scale-0'
+                  )}
+                />
               </Link>
             );
           }
@@ -163,29 +174,30 @@ export function MobileNav() {
               href={item.href}
               prefetch={true}
               onClick={item.onClick}
-              className="flex flex-col items-center justify-center w-full h-full py-1 select-none transition-colors duration-150"
+              className="flex flex-col items-center justify-end w-full h-full pb-1.5 select-none transition-colors duration-150"
             >
               <div className="relative flex items-center justify-center w-6 h-6 mb-0.5">
                 <Icon
                   className={cn(
                     'w-5 h-5 transition-colors duration-150',
-                    item.isActive ? 'text-primary' : 'text-muted-foreground'
+                    item.isActive ? 'text-primary stroke-[2.3]' : 'text-muted-foreground stroke-[1.8]'
                   )}
                 />
               </div>
               <span
                 className={cn(
                   'text-[10px] leading-none transition-colors duration-150',
-                  item.isActive ? 'text-primary font-semibold' : 'text-muted-foreground font-medium'
+                  item.isActive ? 'text-primary font-bold' : 'text-muted-foreground font-medium'
                 )}
               >
                 {item.label}
               </span>
-              {item.isActive ? (
-                <span className="w-1 h-1 rounded-full bg-primary mt-1" />
-              ) : (
-                <span className="w-1 h-1 rounded-full bg-transparent mt-1" />
-              )}
+              <span
+                className={cn(
+                  'w-1 h-1 rounded-full mt-1 transition-all',
+                  item.isActive ? 'bg-primary scale-100' : 'bg-transparent scale-0'
+                )}
+              />
             </Link>
           );
         })}

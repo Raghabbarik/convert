@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { syncSystemBars } from '@/lib/theme-bars';
@@ -54,9 +55,14 @@ export function ThemeToggle({ className }: { className?: string }) {
       Math.max(y, window.innerHeight - y)
     );
 
+    // Sync system bars right when starting transition
+    syncSystemBars(next);
+
     // Run circular ripple reveal using native View Transitions
     const transition = doc.startViewTransition(() => {
-      setTheme(next);
+      flushSync(() => {
+        setTheme(next);
+      });
       localStorage.setItem('smoothconvert-theme', next);
       if (next === 'dark') {
         document.documentElement.classList.add('dark');
@@ -66,9 +72,6 @@ export function ThemeToggle({ className }: { className?: string }) {
     });
 
     transition.ready.then(() => {
-      // Sync system bars simultaneously as the visual circular ripple begins!
-      syncSystemBars(next);
-
       const clipPath = [
         `circle(0px at ${x}px ${y}px)`,
         `circle(${endRadius}px at ${x}px ${y}px)`,
@@ -79,18 +82,12 @@ export function ThemeToggle({ className }: { className?: string }) {
           clipPath: clipPath,
         },
         {
-          duration: 500,
+          duration: 380,
           easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
           pseudoElement: '::view-transition-new(root)',
         }
       );
     });
-
-    if (transition.finished) {
-      transition.finished.then(() => {
-        syncSystemBars(next);
-      });
-    }
   };
 
   return (

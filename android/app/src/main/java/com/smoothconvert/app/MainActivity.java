@@ -103,8 +103,8 @@ public class MainActivity extends BridgeActivity {
         // Create download notification channel on Android 8.0+
         createNotificationChannel();
 
-        // Apply initial system bar theme immediately without animation
-        applySystemBarTheme(currentIsDark, false);
+        // Apply initial system bar theme immediately
+        applySystemBarTheme(currentIsDark);
 
         // Native JS interfaces for real-time bar color switching, safe areas, and direct mobile downloads
         if (getBridge() != null && getBridge().getWebView() != null) {
@@ -117,7 +117,7 @@ public class MainActivity extends BridgeActivity {
                         .edit()
                         .putBoolean(KEY_IS_DARK, isDark)
                         .apply();
-                    runOnUiThread(() -> applySystemBarTheme(isDark, true));
+                    runOnUiThread(() -> applySystemBarTheme(isDark));
                 }
 
                 @JavascriptInterface
@@ -136,15 +136,15 @@ public class MainActivity extends BridgeActivity {
 
         // Post-splash delayed checks to guarantee status bar color settles on OEM ROMs (Realme/Oppo/Xiaomi)
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            applySystemBarTheme(currentIsDark, false);
+            applySystemBarTheme(currentIsDark);
             injectSafeAreasIntoWebView();
         }, 150);
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            applySystemBarTheme(currentIsDark, false);
+            applySystemBarTheme(currentIsDark);
             injectSafeAreasIntoWebView();
         }, 600);
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            applySystemBarTheme(currentIsDark, false);
+            applySystemBarTheme(currentIsDark);
             injectSafeAreasIntoWebView();
         }, 1500);
     }
@@ -168,14 +168,14 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        applySystemBarTheme(currentIsDark, false);
+        applySystemBarTheme(currentIsDark);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
-            applySystemBarTheme(currentIsDark, false);
+            applySystemBarTheme(currentIsDark);
         }
     }
 
@@ -194,7 +194,7 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void applySystemBarTheme(final boolean isDark, final boolean animated) {
+    private void applySystemBarTheme(final boolean isDark) {
         runOnUiThread(() -> {
             try {
                 Window window = getWindow();
@@ -216,42 +216,17 @@ public class MainActivity extends BridgeActivity {
                 // Light mode: #F0F0F4
                 // Dark mode:  #18181B
                 final int targetColor = isDark ? 0xFF18181B : 0xFFF0F0F4;
-                final int currentBg = (window.getDecorView().getBackground() instanceof ColorDrawable)
-                    ? ((ColorDrawable) window.getDecorView().getBackground()).getColor()
-                    : 0;
 
                 // Status bar & Nav bar draw completely transparent to let app's own header and bottom nav show edge-to-edge
                 window.setStatusBarColor(android.graphics.Color.TRANSPARENT);
                 window.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+                window.setBackgroundDrawable(new ColorDrawable(targetColor));
 
-                if (animated && currentBg != 0 && currentBg != targetColor) {
-                    // Fluid color animation for window background in unison with 500ms web circular ripple
-                    ValueAnimator colorAnim = ValueAnimator.ofArgb(currentBg, targetColor);
-                    colorAnim.setDuration(450);
-                    colorAnim.setInterpolator(new AccelerateDecelerateInterpolator());
-                    colorAnim.addUpdateListener(animator -> {
-                        int val = (int) animator.getAnimatedValue();
-                        window.setBackgroundDrawable(new ColorDrawable(val));
-                    });
-                    colorAnim.addListener(new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animation) {
-                            window.setBackgroundDrawable(new ColorDrawable(targetColor));
-                            updateBarIconBrightness(window, decorView, isDark);
-                        }
-                    });
-
-                    // Invert icon brightness at midpoint (~220ms) as color crosses the contrast threshold
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                        updateBarIconBrightness(window, decorView, isDark);
-                    }, 220);
-
-                    colorAnim.start();
-                } else {
-                    window.setBackgroundDrawable(new ColorDrawable(targetColor));
-                    updateBarIconBrightness(window, decorView, isDark);
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().setBackgroundColor(targetColor);
                 }
-                injectSafeAreasIntoWebView();
+
+                updateBarIconBrightness(window, decorView, isDark);
             } catch (Exception e) {
                 e.printStackTrace();
             }

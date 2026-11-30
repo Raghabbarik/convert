@@ -17,23 +17,15 @@ export function syncSystemBars(theme: 'light' | 'dark') {
     if (meta) {
       meta.setAttribute('content', color);
     }
-  } catch (e) {}
+  } catch (e) { }
 
   // 2. Call Android native bridge (controls top status bar & bottom navigation bar in APK)
   try {
     const androidBridge = (window as any).AndroidSystemBars;
-    if (androidBridge) {
-      if (typeof androidBridge.setSystemBars === 'function') {
-        androidBridge.setSystemBars(isDark);
-      }
-      if (typeof androidBridge.getTopInset === 'function') {
-        const top = androidBridge.getTopInset();
-        const bottom = androidBridge.getBottomInset();
-        if (top > 0) document.documentElement.style.setProperty('--safe-area-inset-top', `${top}px`);
-        if (bottom > 0) document.documentElement.style.setProperty('--safe-area-inset-bottom', `${bottom}px`);
-      }
+    if (androidBridge && typeof androidBridge.setSystemBars === 'function') {
+      androidBridge.setSystemBars(isDark);
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 // Auto-run on document ready / load to catch native interface after webview initialization

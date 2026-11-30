@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     --safe-area-inset-top: env(safe-area-inset-top, 0px);
     --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
     --background: 240 17% 95%;
@@ -34,6 +35,7 @@
   }
 
   .dark {
+    color-scheme: dark;
     --background: 240 5% 10%;
     --foreground: 0 0% 98%;
     --card: 240 4% 13.5%;
