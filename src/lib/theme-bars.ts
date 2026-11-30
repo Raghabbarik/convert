@@ -26,15 +26,6 @@ export function syncSystemBars(theme: 'light' | 'dark') {
       androidBridge.setSystemBars(isDark);
     }
   } catch (e) {}
-
-  // 3. Call Capacitor Status Bar plugin (if loaded)
-  try {
-    import('@capacitor/status-bar').then(({ StatusBar, Style }) => {
-      StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
-      StatusBar.setBackgroundColor({ color: isDark ? '#09090B' : '#FFFFFF' }).catch(() => {});
-      StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
-    }).catch(() => {});
-  } catch (e) {}
 }
 
 // Auto-run on document ready / load to catch native interface after webview initialization
@@ -53,6 +44,7 @@ if (typeof window !== 'undefined') {
   }
   window.addEventListener('load', runSync);
   // Small delayed retries for webview native bridge attachment
-  setTimeout(runSync, 300);
-  setTimeout(runSync, 1000);
+  setTimeout(runSync, 200);
+  setTimeout(runSync, 600);
+  setTimeout(runSync, 1500);
 }

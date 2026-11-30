@@ -136,6 +136,8 @@ export async function notifyUserTaskComplete(title: string, body: string, notifi
             body,
             id: notificationId,
             schedule: { at: new Date(Date.now() + 200) },
+            smallIcon: 'ic_stat_name',
+            iconColor: '#6246EA',
             sound: undefined,
             attachments: undefined,
             actionTypeId: '',
@@ -144,7 +146,7 @@ export async function notifyUserTaskComplete(title: string, body: string, notifi
         ],
       });
     } else if ('Notification' in window && Notification.permission === 'granted') {
-      new Notification(title, { body, icon: '/favicon.ico' });
+      new Notification(title, { body, icon: '/icon.svg' });
     }
   } catch (err) {
     console.warn('Failed to send local notification:', err);

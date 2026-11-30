@@ -275,15 +275,15 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5">
               {seoData.howToSteps.map(step => (
                 <Card key={step.step} className="border-border/60 bg-card hover:border-primary/40 transition-colors">
-                  <CardContent className="p-6">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-sm mb-4">
+                  <CardContent className="p-3.5 sm:p-5">
+                    <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-xs sm:text-sm mb-2 sm:mb-3">
                       {step.step}
                     </div>
-                    <h3 className="font-semibold text-base mb-2">{step.title}</h3>
-                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                    <h3 className="font-semibold text-xs sm:text-base mb-1 sm:mb-2">{step.title}</h3>
+                    <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">
                       {step.description}
                     </p>
                   </CardContent>
@@ -305,15 +305,15 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5">
               {seoData.features.map((feat, idx) => (
-                <div key={idx} className="p-5 rounded-xl border border-border/60 bg-muted/20 flex gap-4">
-                  <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5">
-                    <CheckCircle2 className="w-5 h-5" />
+                <div key={idx} className="p-3.5 sm:p-5 rounded-xl border border-border/60 bg-muted/20 flex flex-col sm:flex-row gap-2.5 sm:gap-4">
+                  <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <div>
-                    <h3 className="font-semibold text-sm sm:text-base mb-1">{feat.title}</h3>
-                    <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
+                    <h3 className="font-semibold text-xs sm:text-base mb-1">{feat.title}</h3>
+                    <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">
                       {feat.description}
                     </p>
                   </div>

@@ -1,8 +1,11 @@
 package com.smoothconvert.app;
 
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.res.Configuration;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -11,11 +14,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.Toast;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
@@ -25,10 +31,14 @@ import java.io.OutputStream;
 
 public class MainActivity extends BridgeActivity {
     private boolean currentIsDark = false;
+    private static final String DOWNLOAD_CHANNEL_ID = "smoothconvert_downloads";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Create download notification channel on Android 8.0+
+        createNotificationChannel();
 
         // Apply initial system bar colors based on system dark mode
         int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -48,6 +58,11 @@ public class MainActivity extends BridgeActivity {
 
             webView.addJavascriptInterface(new AndroidDownloader(), "AndroidDownloader");
         }
+
+        // Post-splash delayed checks to guarantee status bar color settles on OEM ROMs (Realme/Oppo/Xiaomi)
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark), 150);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark), 600);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> applySystemBarTheme(currentIsDark), 1500);
     }
 
     @Override
@@ -64,33 +79,71 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    private void applySystemBarTheme(final boolean isDark) {
-        try {
-            Window window = getWindow();
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-            window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                window.setNavigationBarContrastEnforced(false);
-                window.setStatusBarContrastEnforced(false);
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(
+                DOWNLOAD_CHANNEL_ID,
+                "SmoothConvert File Downloads",
+                NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("Notifications when your converted files finish downloading");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
             }
-
-            int color = isDark ? 0xFF09090B : 0xFFFFFFFF;
-            window.setStatusBarColor(color);
-            window.setNavigationBarColor(color);
-
-            WindowInsetsControllerCompat insetsController =
-                WindowCompat.getInsetsController(window, window.getDecorView());
-            if (insetsController != null) {
-                // In light mode (!isDark is true): dark status bar icons & dark navigation bar handle/buttons
-                // In dark mode (!isDark is false): light status bar icons & white navigation bar handle/buttons
-                insetsController.setAppearanceLightStatusBars(!isDark);
-                insetsController.setAppearanceLightNavigationBars(!isDark);
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
         }
+    }
+
+    private void applySystemBarTheme(final boolean isDark) {
+        runOnUiThread(() -> {
+            try {
+                Window window = getWindow();
+                View decorView = window.getDecorView();
+
+                // Clear translucent flags that force a dark scrim overlay
+                window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+
+                // Disable Android 10+ contrast enforcement (prevents forced black background on gesture bar)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.setNavigationBarContrastEnforced(false);
+                    window.setStatusBarContrastEnforced(false);
+                }
+
+                int color = isDark ? 0xFF09090B : 0xFFFFFFFF;
+                window.setStatusBarColor(color);
+                window.setNavigationBarColor(color);
+                window.setBackgroundDrawable(new ColorDrawable(color));
+
+                // 1. Android modern InsetsController
+                WindowInsetsControllerCompat insetsController =
+                    WindowCompat.getInsetsController(window, decorView);
+                if (insetsController != null) {
+                    // Light mode: dark status bar icons & dark navigation bar icons
+                    // Dark mode: light/white status bar icons & white navigation bar icons
+                    insetsController.setAppearanceLightStatusBars(!isDark);
+                    insetsController.setAppearanceLightNavigationBars(!isDark);
+                }
+
+                // 2. Compatibility fallback for OEM skins (Realme UI / ColorOS / MIUI / OneUI)
+                int flags = decorView.getSystemUiVisibility();
+                if (!isDark) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                } else {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    }
+                }
+                decorView.setSystemUiVisibility(flags);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        });
     }
 
     public class AndroidDownloader {
@@ -146,6 +199,22 @@ public class MainActivity extends BridgeActivity {
                     new Handler(Looper.getMainLooper()).post(() -> {
                         if (success) {
                             Toast.makeText(MainActivity.this, "✅ Saved to Downloads: " + cleanFilename, Toast.LENGTH_LONG).show();
+
+                            // Trigger native notification with app logo icon
+                            try {
+                                NotificationCompat.Builder notifBuilder =
+                                    new NotificationCompat.Builder(MainActivity.this, DOWNLOAD_CHANNEL_ID)
+                                        .setSmallIcon(R.drawable.ic_stat_name)
+                                        .setContentTitle("Download Complete")
+                                        .setContentText("Saved to Downloads: " + cleanFilename)
+                                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                                        .setAutoCancel(true);
+
+                                NotificationManagerCompat.from(MainActivity.this)
+                                    .notify((int) System.currentTimeMillis(), notifBuilder.build());
+                            } catch (Exception notifEx) {
+                                // Notification permission optional on older Android
+                            }
                         } else {
                             Toast.makeText(MainActivity.this, "❌ Failed to save file to Downloads", Toast.LENGTH_SHORT).show();
                         }
