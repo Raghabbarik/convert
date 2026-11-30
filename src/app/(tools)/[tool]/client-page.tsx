@@ -3142,14 +3142,6 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     {isMultiFile ? 'Upload one or multiple files' : 'Select a document to get started'}
                   </p>
                 </div>
-                <div className="flex items-center gap-2 mt-2">
-                  <Badge variant="outline" className="text-xs">
-                    100% Client-Side & Private
-                  </Badge>
-                  <Badge variant="secondary" className="text-xs">
-                    No Server Limits
-                  </Badge>
-                </div>
               </div>
             </div>
           ) : (
