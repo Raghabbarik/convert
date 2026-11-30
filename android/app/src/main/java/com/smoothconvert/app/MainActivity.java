@@ -100,10 +100,16 @@ public class MainActivity extends BridgeActivity {
                 Window window = getWindow();
                 View decorView = window.getDecorView();
 
-                // Clear translucent flags that force a dark scrim overlay
+                // Clear translucent flags that force a dark scrim overlay and avoid full layout bleed
                 window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
                 window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+
+                View contentView = findViewById(android.R.id.content);
+                if (contentView != null) {
+                    contentView.setFitsSystemWindows(true);
+                }
 
                 // Disable Android 10+ contrast enforcement (prevents forced black background on gesture bar)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

@@ -44,7 +44,10 @@ export function Header({ onSearchChange }: HeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-background">
+    <header
+      style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      className="sticky top-0 z-50 w-full border-b border-border/80 bg-background"
+    >
       <div className="container flex h-16 items-center justify-between gap-4">
         {/* Brand Logo */}
         <div className="flex items-center gap-6">
