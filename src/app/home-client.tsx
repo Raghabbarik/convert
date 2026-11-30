@@ -5,11 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { tools as allTools, iconMap, Tool } from '@/lib/tools';
-import Adsense from '@/components/adsense';
 import { Header } from '@/components/header';
 import {
   UploadCloud,
-  Sparkles,
   Shield,
   Zap,
   Lock,
@@ -292,8 +290,6 @@ export function HomeClient() {
           </div>
         </section>
 
-        <Adsense />
-
         {/* TOOLS DIRECTORY SECTION */}
         <section id="tools-section" className="container mx-auto pt-6 pb-12 px-4 md:px-6 max-w-7xl scroll-mt-20">
           {/* Category Filter Pills */}
@@ -445,7 +441,7 @@ export function HomeClient() {
               <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
                 <div>
                   <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3 sm:mb-4">
-                    <Sparkles className="w-4 h-4 sm:w-5 sm:h-5" />
+                    <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">100% Free & Unlimited</h3>
                   <p className="text-[11px] sm:text-sm text-muted-foreground leading-relaxed">

@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Home, Camera, Sparkles, QrCode, ShieldCheck } from 'lucide-react';
+import { Home, Camera, LayoutGrid, QrCode, ShieldCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function MobileNav() {
@@ -116,7 +116,7 @@ export function MobileNav() {
     {
       label: 'All Tools',
       href: '/#tools-section',
-      icon: Sparkles,
+      icon: LayoutGrid,
       isActive: isToolsActive,
       onClick: handleToolsClick,
     },
