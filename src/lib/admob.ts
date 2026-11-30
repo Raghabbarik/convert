@@ -11,7 +11,7 @@ import { isNativeApp } from '@/lib/native-app-bridge';
 export const ADMOB_CONFIG = {
   appId: 'ca-app-pub-9257577871235579~3044148388',
   bannerAdUnitId: process.env.NEXT_PUBLIC_ADMOB_BANNER_ID || 'ca-app-pub-9257577871235579/1544820723',
-  interstitialAdUnitId: process.env.NEXT_PUBLIC_ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712', // Test Interstitial until created
+  interstitialAdUnitId: process.env.NEXT_PUBLIC_ADMOB_INTERSTITIAL_ID || 'ca-app-pub-9257577871235579/3560609977',
   isTesting: false,
 };
 

@@ -128,6 +128,7 @@ import { CameraScanner } from '@/components/camera-scanner';
 import { enhanceDocumentFile, type DocumentScanFilter } from '@/lib/document-enhancer';
 import { getTransferredFile } from '@/lib/file-transfer-store';
 import { notifyUserTaskComplete, requestNotificationPermission, isNativeApp } from '@/lib/native-app-bridge';
+import { showInterstitialAd } from '@/lib/admob';
 import {
   compressImageForStorage,
   preparePdfForStorage,
@@ -614,6 +615,13 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     };
     initAppPermissions();
   }, []);
+
+  // Automatically trigger high-revenue interstitial ad on conversion completion (Android Native)
+  useEffect(() => {
+    if (conversionState === 'success') {
+      showInterstitialAd().catch(() => {});
+    }
+  }, [conversionState]);
 
   // Load image dimensions when an image is selected for resizing
   useEffect(() => {
