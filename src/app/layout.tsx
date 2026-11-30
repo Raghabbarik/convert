@@ -183,11 +183,6 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
         <meta name="google-adsense-account" content="ca-pub-9257577871235579" />
         <meta name="google-site-verification" content="dEpx0RjYdnIy8LOYYh55puh4VXF03qoQX5GzUcY2wSA" />
-        <script
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9257577871235579"
-          crossOrigin="anonymous"
-        ></script>
       </head>
       <body className={cn('min-h-dvh bg-background font-body antialiased')}>
         <div className="relative flex min-h-dvh flex-col pb-16 lg:pb-0">

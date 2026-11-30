@@ -12,20 +12,34 @@ declare global {
 }
 
 const Adsense = () => {
-  const [isMobileApp, setIsMobileApp] = useState(false);
+  const [shouldRender, setShouldRender] = useState(false);
 
   useEffect(() => {
-    // Detect if running inside native Android APK wrapper
+    // Strictly verify if running inside native Android/Capacitor app wrapper
     const isApp = typeof window !== 'undefined' && !!(
       window.AndroidSystemBars ||
       window.AndroidDownloader ||
-      window.Capacitor?.isNativePlatform?.()
+      (window as any).Capacitor?.isNativePlatform?.() ||
+      window.location.protocol === 'capacitor:' ||
+      window.location.hostname === 'localhost' ||
+      /wv|Capacitor/i.test(navigator.userAgent)
     );
 
+    // Never render AdSense inside Android mobile app
     if (isApp) {
-      setIsMobileApp(true);
       return;
     }
+
+    // On web, inject AdSense library dynamically if not already loaded
+    if (!document.querySelector('script[src*="adsbygoogle.js"]')) {
+      const script = document.createElement('script');
+      script.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9257577871235579';
+      script.async = true;
+      script.crossOrigin = 'anonymous';
+      document.head.appendChild(script);
+    }
+
+    setShouldRender(true);
 
     try {
       const adSlot = document.querySelector('.adsbygoogle');
@@ -37,8 +51,8 @@ const Adsense = () => {
     }
   }, []);
 
-  // Do not render empty white ad boxes inside native Android app
-  if (isMobileApp) {
+  // Return null during SSR and inside native mobile apps - 0 white space, 0 layout shifts
+  if (!shouldRender) {
     return null;
   }
 
