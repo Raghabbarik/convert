@@ -4,6 +4,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -22,7 +23,10 @@ import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import java.io.File;
@@ -32,17 +36,43 @@ import java.io.OutputStream;
 public class MainActivity extends BridgeActivity {
     private boolean currentIsDark = false;
     private static final String DOWNLOAD_CHANNEL_ID = "smoothconvert_downloads";
+    private static final String PREFS_NAME = "smoothconvert_prefs";
+    private static final String KEY_IS_DARK = "is_dark";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // Control window layout manually so status & nav bar backgrounds draw edge-to-edge
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+
+        // Read saved theme from SharedPreferences first, fallback to system uiMode
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (prefs.contains(KEY_IS_DARK)) {
+            currentIsDark = prefs.getBoolean(KEY_IS_DARK, false);
+        } else {
+            int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            currentIsDark = (nightModeFlags == Configuration.UI_MODE_NIGHT_YES);
+        }
+
+        // Apply insets listener to root content view:
+        // Top padding = statusBarInsets.top -> header NEVER overlaps clock or notification icons
+        // Bottom padding = navBarInsets.bottom -> bottom nav NEVER overlaps gesture pill or 3-button nav
+        View contentView = findViewById(android.R.id.content);
+        if (contentView != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, insets) -> {
+                Insets statusBarInsets = insets.getInsets(WindowInsetsCompat.Type.statusBars());
+                Insets navBarInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
+                v.setPadding(0, statusBarInsets.top, 0, navBarInsets.bottom);
+                return insets;
+            });
+            contentView.requestApplyInsets();
+        }
+
         // Create download notification channel on Android 8.0+
         createNotificationChannel();
 
-        // Apply initial system bar colors based on system dark mode
-        int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-        currentIsDark = (nightModeFlags == Configuration.UI_MODE_NIGHT_YES);
+        // Apply system bar theme immediately
         applySystemBarTheme(currentIsDark);
 
         // Native JS interfaces for real-time bar color switching and direct mobile file downloads
@@ -52,6 +82,10 @@ public class MainActivity extends BridgeActivity {
                 @JavascriptInterface
                 public void setSystemBars(final boolean isDark) {
                     currentIsDark = isDark;
+                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_IS_DARK, isDark)
+                        .apply();
                     runOnUiThread(() -> applySystemBarTheme(isDark));
                 }
             }, "AndroidSystemBars");
@@ -100,53 +134,52 @@ public class MainActivity extends BridgeActivity {
                 Window window = getWindow();
                 View decorView = window.getDecorView();
 
-                // Clear translucent flags that force a dark scrim overlay and avoid full layout bleed
+                // Clear translucent flags that force a dark scrim overlay
                 window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
                 window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-                window.clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
-                View contentView = findViewById(android.R.id.content);
-                if (contentView != null) {
-                    contentView.setFitsSystemWindows(true);
-                }
-
-                // Disable Android 10+ contrast enforcement (prevents forced black background on gesture bar)
+                // Disable Android 10+ contrast enforcement (prevents forced grey/black background on bars)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     window.setNavigationBarContrastEnforced(false);
                     window.setStatusBarContrastEnforced(false);
+                    decorView.setForceDarkAllowed(false);
                 }
 
-                // Exact match with app CSS theme: #F0F0F4 (Light background) and #18181B (Dark background)
+                // Exact match with app CSS theme:
+                // Light mode: #F0F0F4
+                // Dark mode:  #18181B
                 int color = isDark ? 0xFF18181B : 0xFFF0F0F4;
                 window.setStatusBarColor(color);
                 window.setNavigationBarColor(color);
                 window.setBackgroundDrawable(new ColorDrawable(color));
 
-                // 1. Android modern InsetsController
+                // Android modern InsetsController for light/dark icon appearances
                 WindowInsetsControllerCompat insetsController =
                     WindowCompat.getInsetsController(window, decorView);
                 if (insetsController != null) {
-                    // Light mode: dark status bar icons & dark navigation bar icons
-                    // Dark mode: light/white status bar icons & white navigation bar icons
+                    // In light mode: dark icons on light bar (!isDark = true)
+                    // In dark mode: light icons on dark bar (!isDark = false)
                     insetsController.setAppearanceLightStatusBars(!isDark);
                     insetsController.setAppearanceLightNavigationBars(!isDark);
                 }
 
-                // 2. Compatibility fallback for OEM skins (Realme UI / ColorOS / MIUI / OneUI)
-                int flags = decorView.getSystemUiVisibility();
-                if (!isDark) {
-                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                // Compatibility fallback for API < 30
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                    int flags = decorView.getSystemUiVisibility();
+                    if (!isDark) {
+                        flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                        }
+                    } else {
+                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                        }
                     }
-                } else {
-                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-                    }
+                    decorView.setSystemUiVisibility(flags);
                 }
-                decorView.setSystemUiVisibility(flags);
             } catch (Exception e) {
                 e.printStackTrace();
             }
