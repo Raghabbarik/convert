@@ -74,6 +74,13 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import JSZip from 'jszip';
 import Link from 'next/link';
 
@@ -2291,18 +2298,19 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Certificate Type</Label>
-                <select
-                  value={certType}
-                  onChange={e => setCertType(e.target.value)}
-                  className="w-full h-10 px-3 text-sm rounded-lg border border-input bg-background"
-                >
-                  <option value="OBC Certificate">OBC Certificate (Other Backward Class)</option>
-                  <option value="Residence Certificate">Residence / Domicile Certificate</option>
-                  <option value="Income Certificate">Income Certificate</option>
-                  <option value="Caste Certificate">Caste Certificate</option>
-                  <option value="Merit Certificate">Certificate of Merit & Achievement</option>
-                  <option value="Character Certificate">Character & Conduct Certificate</option>
-                </select>
+                <Select value={certType} onValueChange={setCertType}>
+                  <SelectTrigger className="w-full h-10 text-sm rounded-lg bg-background">
+                    <SelectValue placeholder="Select certificate type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="OBC Certificate">OBC Certificate (Other Backward Class)</SelectItem>
+                    <SelectItem value="Residence Certificate">Residence / Domicile Certificate</SelectItem>
+                    <SelectItem value="Income Certificate">Income Certificate</SelectItem>
+                    <SelectItem value="Caste Certificate">Caste Certificate</SelectItem>
+                    <SelectItem value="Merit Certificate">Certificate of Merit & Achievement</SelectItem>
+                    <SelectItem value="Character Certificate">Character & Conduct Certificate</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -2464,15 +2472,15 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     />
                   </TabsContent>
 
-                  {/* Image / Document File Tab Content (Supabase Cloud + Client-Side Compression) */}
+                  {/* Image / Document File Tab Content (Secure Cloud + Client-Side Compression) */}
                   <TabsContent value="image" className="space-y-4 pt-3">
                     <div>
                       <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                         <ImageIcon className="w-4 h-4 text-primary" />
-                        Image & PDF to QR Code (Secure Cloud)
+                        Image / PDF to QR (Secure Cloud)
                       </Label>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Upload small photos or documents (≤ 2MB). Images are automatically compressed using WebP to minimize storage (saving up to 98% space). When scanned by any camera, the QR code opens the file directly in the browser.
+                        Upload an image or PDF (≤ 2MB). Auto-compressed for fast QR scanning.
                       </p>
                     </div>
 
@@ -2489,21 +2497,21 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     />
 
                     {qrUploadedFile ? (
-                      <div className="p-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/5 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
+                      <div className="p-3.5 sm:p-4 rounded-2xl border border-emerald-500/40 bg-emerald-500/5 space-y-3 overflow-hidden">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             {qrUploadedFileDataUrl && qrUploadedFile.type.startsWith('image/') ? (
                               <img
                                 src={qrUploadedFileDataUrl}
                                 alt="Uploaded preview"
-                                className="w-14 h-14 rounded-xl object-contain bg-white border p-1 shadow-sm shrink-0"
+                                className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-contain bg-white border p-1 shadow-sm shrink-0"
                               />
                             ) : (
-                              <div className="w-14 h-14 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                                <FileText className="w-7 h-7" />
+                              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                                <FileText className="w-6 h-6 sm:w-7 sm:h-7" />
                               </div>
                             )}
-                            <div className="space-y-1">
+                            <div className="space-y-1 min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 {qrIsUploadingSupabase ? (
                                   <Badge className="bg-primary text-white text-[10px] px-2 py-0 animate-pulse flex items-center gap-1">
@@ -2520,11 +2528,11 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                                 )}
                                 {qrCompressionInfo && qrCompressionInfo.savingsPercent > 0 && (
                                   <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
-                                    ⚡ {qrCompressionInfo.savingsPercent}% Storage Saved
+                                    ⚡ {qrCompressionInfo.savingsPercent}% Saved
                                   </Badge>
                                 )}
                               </div>
-                              <p className="text-xs font-bold text-foreground truncate max-w-[200px]">
+                              <p className="text-xs font-bold text-foreground truncate">
                                 {qrUploadedFile.name}
                               </p>
                               {qrCompressionInfo && (
@@ -2551,10 +2559,11 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                               setQrFileNote('');
                               if (qrFileInputRef.current) qrFileInputRef.current.value = '';
                             }}
-                            className="text-destructive hover:bg-destructive/10 h-8 px-2 text-xs rounded-xl"
+                            className="text-destructive hover:bg-destructive/10 h-8 px-2 text-xs rounded-xl shrink-0"
+                            aria-label="Remove file"
                           >
-                            <Trash2 className="w-3.5 h-3.5 mr-1" />
-                            Remove
+                            <Trash2 className="w-3.5 h-3.5 sm:mr-1" />
+                            <span className="hidden xs:inline sm:inline">Remove</span>
                           </Button>
                         </div>
 
@@ -2732,15 +2741,19 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                   {/* Resolution & Quality */}
                   <div className="space-y-1.5 pt-1">
                     <Label className="text-xs font-semibold">Image Resolution</Label>
-                    <select
-                      value={qrResolution}
-                      onChange={e => setQrResolution(Number(e.target.value))}
-                      className="w-full h-11 px-3 text-xs rounded-xl border border-input bg-background font-medium"
+                    <Select
+                      value={String(qrResolution)}
+                      onValueChange={val => setQrResolution(Number(val))}
                     >
-                      <option value={512}>Standard (512 × 512 px) - Fast & Small</option>
-                      <option value={1024}>High Definition (1024 × 1024 px) - Recommended</option>
-                      <option value={2048}>Ultra 4K Print (2048 × 2048 px) - Crystal Clear</option>
-                    </select>
+                      <SelectTrigger className="w-full h-11 text-xs rounded-xl bg-background font-medium">
+                        <SelectValue placeholder="Select resolution" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="512">Standard (512 × 512 px) - Fast & Small</SelectItem>
+                        <SelectItem value="1024">High Definition (1024 × 1024 px) - Recommended</SelectItem>
+                        <SelectItem value="2048">Ultra 4K Print (2048 × 2048 px) - Crystal Clear</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   {/* Optional Brand Center Logo */}
