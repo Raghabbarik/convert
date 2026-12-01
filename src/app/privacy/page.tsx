@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPolicyPage() {
-  const lastUpdated = 'November 28, 2026';
+  const lastUpdated = 'December 1, 2026';
 
   return (
     <>
@@ -23,7 +23,7 @@ export default function PrivacyPolicyPage() {
         <div className="text-center mb-10 space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>100% Client-Side Privacy Guarantee</span>
+            <span>Privacy-First Document Processing</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight font-headline">
             Privacy Policy
@@ -38,66 +38,62 @@ export default function PrivacyPolicyPage() {
           <CardContent className="p-6 sm:p-8 space-y-4">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <ServerOff className="w-5 h-5 text-primary" />
-              The SmoothConvert Zero-Upload Architecture
+              On-Device Processing Architecture
             </h2>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              Unlike traditional online converters that upload your documents to cloud servers, 
-              <strong> SmoothConvert operates 100% inside your web browser</strong> using client-side 
-              technologies (WebAssembly, HTML5 Canvas, and JavaScript). Your files, images, and text 
-              <strong> never leave your device</strong>, are never transmitted over the network, and 
-              are never stored on any remote disk.
+              SmoothConvert processes PDF editing, merging, splitting, compression, OCR, image resizing, and document scanning <strong>directly on your device</strong> using local browser and mobile technologies. For those tools, your documents remain strictly on your device. Only the optional <strong>Image / PDF to QR (Secure Cloud)</strong> feature transmits the user-selected file (≤ 2MB) over HTTPS to cloud storage solely so a scannable link can be generated.
             </p>
           </CardContent>
         </Card>
 
         <div className="prose prose-neutral dark:prose-invert max-w-none space-y-8 text-sm leading-relaxed text-muted-foreground">
           <section className="space-y-3">
-            <h2 className="text-xl font-bold text-foreground">1. Information We Do Not Collect</h2>
+            <h2 className="text-xl font-bold text-foreground">1. Information Handling & Device Permissions</h2>
             <p>
-              Because all document conversions happen locally on your computer or mobile device:
+              SmoothConvert does not require user registration, accounts, or sign-in. Permissions are requested only when needed for specific features:
             </p>
             <ul className="list-disc pl-5 space-y-1.5">
-              <li>We do <strong>not</strong> upload, view, read, or copy your files.</li>
-              <li>We do <strong>not</strong> log or store document metadata, filenames, or file sizes.</li>
-              <li>We do <strong>not</strong> maintain a database of user files or conversion history.</li>
-              <li>When you close the browser tab or click &quot;Convert Another File&quot;, all temporary memory buffers are permanently erased.</li>
+              <li><strong>Local Document Tools:</strong> Files you merge, split, compress, edit, or convert are processed locally in temporary device memory and are cleared when you close the tool.</li>
+              <li><strong>Camera Permission (Optional):</strong> Used strictly when you open the Document Scanner or QR Scanner to capture pages or scan codes. Camera frames are processed locally and never recorded.</li>
+              <li><strong>Notifications Permission (Optional):</strong> Used on Android only to notify you when a converted file finishes saving to your device Downloads folder.</li>
+              <li><strong>Optional Cloud QR Sharing:</strong> If you upload an image or PDF in the <em>Image / PDF to QR</em> tab, the compressed file is stored over encrypted HTTPS so anyone scanning your QR code can view or download that file.</li>
             </ul>
           </section>
 
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-foreground">2. Local Storage Usage</h2>
             <p>
-              SmoothConvert uses standard browser local storage solely for user experience preferences:
+              SmoothConvert uses standard local storage solely for app preferences:
             </p>
             <ul className="list-disc pl-5 space-y-1.5">
               <li><code>smoothconvert-theme</code>: Remembers whether you prefer Dark or Light display mode.</li>
-              <li>In-memory session buffer: Carries a dropped file from the home page drop-zone to the destination tool without re-uploading. This buffer exists only in volatile browser memory.</li>
+              <li>In-memory session buffer: Temporarily passes a selected file from the home drop-zone to the chosen tool without re-uploading.</li>
             </ul>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-xl font-bold text-foreground">3. Google AdSense & Third-Party Cookies</h2>
+            <h2 className="text-xl font-bold text-foreground">3. Advertising (Google AdMob & Advertising ID)</h2>
             <p>
-              SmoothConvert is 100% free with no subscription fees or account requirements. To support hosting and maintenance, we partner with Google AdSense:
+              SmoothConvert is free to use and supported by advertisements served through Google AdMob (in the Android mobile app):
             </p>
             <ul className="list-disc pl-5 space-y-1.5">
-              <li>Third-party vendors, including Google, use cookies to serve ads based on prior visits to this website or other websites on the internet.</li>
-              <li>Google&apos;s use of advertising cookies enables it and its partners to serve ads based on your visit to our site and/or other sites on the Internet.</li>
-              <li>Users may opt out of personalized advertising by visiting <Link href="https://www.google.com/settings/ads" target="_blank" rel="noreferrer" className="text-primary underline">Google Ads Settings</Link>.</li>
+              <li>Google AdMob may collect and process device identifiers (including the Android Advertising ID / <code>AD_ID</code>), IP address, app interaction data, and diagnostic information to serve and measure ads.</li>
+              <li>Data collected by AdMob is encrypted in transit and governed by <Link href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="text-primary underline">Google&apos;s Privacy Policy</Link>.</li>
+              <li>You can opt out of personalized advertising on Android anytime via <strong>Settings &gt; Google &gt; Ads &gt; Delete advertising ID</strong> or reset your Advertising ID, or through <Link href="https://www.google.com/settings/ads" target="_blank" rel="noreferrer" className="text-primary underline">Google Ads Settings</Link>.</li>
             </ul>
           </section>
 
           <section className="space-y-3">
-            <h2 className="text-xl font-bold text-foreground">4. Compliance with Global Privacy Regulations</h2>
+            <h2 className="text-xl font-bold text-foreground">4. Children&apos;s Privacy</h2>
             <p>
-              Because SmoothConvert does not collect, process, or store personal documents or identifying data, our platform is natively compliant with the European General Data Protection Regulation (GDPR), the California Consumer Privacy Act (CCPA), and HIPAA document privacy requirements.
+              SmoothConvert is a general-audience productivity utility and is not directed at children under 13. We do not knowingly collect personal information from children.
             </p>
           </section>
 
           <section className="space-y-3">
             <h2 className="text-xl font-bold text-foreground">5. Contact Us</h2>
             <p>
-              If you have any questions or feedback regarding our privacy practices, please contact us at <Link href="/contact" className="text-primary underline">our contact page</Link> or email us at <code>support@smoothconvert.com</code>.
+              If you have any questions or privacy requests, please contact us via <Link href="/contact" className="text-primary underline">our contact page</Link> or email us at <code>support@smoothconvert.com</code>.
             </p>
           </section>
         </div>

@@ -47,10 +47,10 @@ Fast, private PDF editor, converter, merger, compressor & document scanner.
 
 ### **Full Description** (Max 4,000 characters)
 ```text
-SmoothConvert is your all-in-one, privacy-focused file & PDF studio. Convert, merge, split, compress, edit, protect, and scan PDFs and documents entirely offline on your device — with zero server uploads and no file size limits.
+SmoothConvert is your all-in-one, privacy-focused file & PDF studio. Convert, merge, split, compress, edit, protect, and scan PDFs and images directly on your device — fast, clean, and free.
 
-🔒 100% PRIVATE & OFFLINE-READY
-Unlike other PDF apps that upload your sensitive documents to remote cloud servers, SmoothConvert processes everything directly on your mobile device. Your files, bank statements, personal scans, and contracts never leave your phone.
+🔒 ON-DEVICE PROCESSING & PRIVACY
+Core PDF and image tools process files directly on your mobile device without requiring sign-up or accounts. Optional Cloud QR sharing lets you generate scannable links for small images or PDFs when needed.
 
 ⚡ COMPREHENSIVE PDF & FILE TOOLS:
 
@@ -60,58 +60,53 @@ Unlike other PDF apps that upload your sensitive documents to remote cloud serve
 • PDF to Image & Image to PDF: Convert JPG, PNG, WebP to PDF and extract images from PDFs with crystal-clear resolution.
 • Camera Document Scanner: Scan physical receipts, forms, IDs, and documents using your camera with automatic perspective correction and contrast enhancement.
 • Rotate & Reorder: Rearrange, rotate, or delete unwanted pages effortlessly.
-• Password Protect & Unlock: Add or remove military-grade PDF passwords and encryption.
+• Password Protect & Unlock: Add or remove PDF passwords and encryption.
 • OCR (Text Recognition): Extract editable text from scanned documents and images.
 • Watermark & Page Numbers: Brand documents with custom watermarks, stamps, and page numbers.
-• QR Code Generator & Scanner: Create customizable QR codes and scan instantly.
+• QR Code Generator & Scanner: Create customizable QR codes (URL, text, or image/PDF) and scan instantly.
 
 ✨ KEY ADVANTAGES:
-✔ Zero Server Uploads: Complete privacy for your business, financial, and personal data.
-✔ No File Limits: Process files of any size without artificial restrictions.
+✔ No Account Required: Open and convert immediately with no login gates.
 ✔ Beautiful Dark & Light Mode: Eye-friendly themes automatically synced with your phone.
 ✔ Clean, Intuitive Interface: No confusing menus, immediate access to all tools.
 ✔ Fast Native Downloads: Converted files save directly to your mobile Downloads folder with instant notifications.
 
-Whether you need to quickly scan an invoice, compress a resume for email, or merge multiple reports into one, SmoothConvert gives you desktop-grade document tools right in your pocket.
-
-Download SmoothConvert today and experience seamless, private file conversion!
+Download SmoothConvert today and experience seamless document conversion!
 ```
 
 ---
 
-## 📋 4. Google Play Console Form Answers
+## 📋 4. Google Play Console Form Answers (2025/2026 Compliant)
 
 When completing the setup checklists in Google Play Console, use these exact answers:
 
 ### A. App Access
 - **Select**: *All functionality is available without special access.*
 
-### B. Ads
-- If you have not enabled AdMob yet: Select *No, my app does not contain ads.*
-- If you enabled AdMob: Select *Yes, my app contains ads.*
+### B. Ads & Advertising ID
+- **Ads**: Select *Yes, my app contains ads.*
+- **Does your app use an advertising ID?**: Select *Yes* → Check *Advertising or marketing*.
 
 ### C. Content Rating Questionnaire
 - **Category**: *Utility, Productivity, Communication, or other*
-- **Violence**: No
-- **Sexuality**: No
-- **Language**: No
-- **Controlled Substances**: No
-- **Miscellaneous (Does app share location? Does app let users interact?)**: No
+- **Violence / Sexuality / Language / Controlled Substances**: *No*
 - **Calculated Rating**: **Everyone / PEGI 3** (universal rating)
 
 ### D. Target Audience and Content
-- **Target Age**: *18 and over* (recommended for easiest approval without child safety requirements) or *13 and over*.
+- **Target Age**: *18 and over* (recommended) or *13 and over*.
 - **Appeal to Children**: *No*
 
-### E. Data Safety Form (CRITICAL)
-Google Play requires accurate answers to the Data Safety questionnaire:
-- **Does your app collect or share any of the required user data types?**: **No** (SmoothConvert processes files 100% client-side on device).
-- **Does your app share user data with other companies or organizations?**: **No**.
-- **Is user data encrypted in transit?**: Select *Not applicable* (no data is transferred over network).
-- **Can users request that their data be deleted?**: Select *Not applicable* (no user accounts or server storage).
+### E. Data Safety Form (CRITICAL — Must Match Privacy Policy & AdMob SDK)
+- **Does your app collect or share any of the required user data types?**: **Yes** *(required because Google AdMob collects Device / Advertising ID and diagnostic telemetry, and optional Cloud QR sharing transmits user-uploaded files)*.
+- **Is all of the user data collected by your app encrypted in transit?**: **Yes** (HTTPS).
+- **Do you provide a way for users to request that their data is deleted?**: **No** (no user accounts exist; files are temporary).
+- **Data Types to Declare**:
+  1. **Device or other IDs** → *Collected & Shared* (Purpose: *Advertising or marketing*, *Analytics*, *App functionality* via Google AdMob).
+  2. **App activity / App info & performance** → *Collected* (Crash logs / Diagnostics via Google AdMob).
+  3. **Photos and videos / Files and docs** → *Optional, Collected* (Only if the user explicitly uses the optional *Image / PDF to QR* cloud link tool; core tools run locally).
 
 ### F. Privacy Policy URL
-- URL: `https://smoothconvert.com/privacy`
+- URL: `https://smoothconvert.vercel.app/privacy`
 
 ---
 

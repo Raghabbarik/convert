@@ -17,6 +17,8 @@ export const ADMOB_CONFIG = {
 
 let isInitialized = false;
 let isBannerVisible = false;
+let lastInterstitialShownAt = 0;
+const INTERSTITIAL_COOLDOWN_MS = 90_000; // 90s policy-safe cooldown between full-screen ads
 
 /**
  * Initialize AdMob SDK on native Android devices
@@ -83,11 +85,17 @@ export async function hideBannerAd(): Promise<void> {
 }
 
 /**
- * Show a high-revenue interstitial ad after a file conversion completes
+ * Show a policy-compliant interstitial ad after a file conversion completes
+ * (enforces 90-second cooldown to satisfy Google Play Better Ads rules)
  */
 export async function showInterstitialAd(): Promise<void> {
   const isNative = await isNativeApp();
   if (!isNative) return;
+
+  const now = Date.now();
+  if (now - lastInterstitialShownAt < INTERSTITIAL_COOLDOWN_MS) {
+    return;
+  }
 
   try {
     await initializeAdMob();
@@ -99,6 +107,7 @@ export async function showInterstitialAd(): Promise<void> {
 
     await AdMob.prepareInterstitial(options);
     await AdMob.showInterstitial();
+    lastInterstitialShownAt = Date.now();
   } catch (err) {
     console.warn('[AdMob] Interstitial notice:', err);
   }
