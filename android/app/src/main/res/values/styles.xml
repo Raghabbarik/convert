@@ -25,11 +25,13 @@
     </style>
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">#F0F0F4</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">#6246EA</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
         <item name="colorPrimaryDark">#F0F0F4</item>
         <item name="android:fitsSystemWindows">false</item>
-        <item name="android:windowBackground">#F0F0F4</item>
+        <item name="android:windowBackground">@drawable/launch_screen</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>

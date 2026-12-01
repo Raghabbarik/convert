@@ -56,9 +56,9 @@ export async function showBannerAd(): Promise<void> {
 
     const options: BannerAdOptions = {
       adId: ADMOB_CONFIG.bannerAdUnitId,
-      adSize: BannerAdSize.ADAPTIVE_BANNER,
+      adSize: BannerAdSize.BANNER,
       position: BannerAdPosition.BOTTOM_CENTER,
-      margin: 64, // Margin above the bottom navigation bar
+      margin: 82, // Clears the MobileNav bar and floating Scan button cleanly
       isTesting: ADMOB_CONFIG.isTesting,
     };
 

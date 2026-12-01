@@ -182,7 +182,7 @@ export default function RootLayout({
         <meta name="google-site-verification" content="dEpx0RjYdnIy8LOYYh55puh4VXF03qoQX5GzUcY2wSA" />
       </head>
       <body className={cn('min-h-dvh bg-background font-body antialiased')}>
-        <div className="relative flex min-h-dvh flex-col pb-16 lg:pb-0">
+        <div className="relative flex min-h-dvh flex-col pb-32 lg:pb-0">
           <main className="flex-1">{children}</main>
           <Footer />
         </div>
