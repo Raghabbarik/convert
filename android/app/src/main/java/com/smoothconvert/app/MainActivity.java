@@ -64,14 +64,9 @@ public class MainActivity extends BridgeActivity {
         // Enable edge-to-edge drawing so app background seamlessly reaches screen edges
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 
-        // Read saved theme from SharedPreferences first, fallback to system uiMode
+        // Default strictly to Light Mode unless user explicitly toggled Dark Mode
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-        if (prefs.contains(KEY_IS_DARK)) {
-            currentIsDark = prefs.getBoolean(KEY_IS_DARK, false);
-        } else {
-            int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            currentIsDark = (nightModeFlags == Configuration.UI_MODE_NIGHT_YES);
-        }
+        currentIsDark = prefs.getBoolean(KEY_IS_DARK, false);
 
         // Keep content view unpadded so WebView draws edge-to-edge under status & nav
         // bars
@@ -122,7 +117,8 @@ public class MainActivity extends BridgeActivity {
                     webView.clearCache(true);
                     prefs.edit().putInt("last_version_code", currentVersionCode).apply();
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
 
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface

@@ -143,7 +143,7 @@ export default function RootLayout({
             __html: `
               try {
                 const theme = localStorage.getItem('smoothconvert-theme') || localStorage.getItem('swiftconvert-theme');
-                const isDark = theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                const isDark = theme === 'dark';
                 if (isDark) {
                   document.documentElement.classList.add('dark');
                 } else {
@@ -171,8 +171,6 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="SmoothConvert" />
-        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f0f0f4" />
-        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#18181b" />
         <meta name="theme-color" content="#f0f0f4" id="theme-color-meta" />
         <link rel="icon" type="image/svg+xml" href="/icon.svg" />
         <link rel="alternate icon" href="/favicon.ico" />

@@ -11,11 +11,10 @@ export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
   useEffect(() => {
-    // Check initial stored preference or system preference
+    // Default strictly to Light Mode unless user explicitly toggled Dark Mode
     const savedTheme = (localStorage.getItem('smoothconvert-theme') ||
       localStorage.getItem('swiftconvert-theme')) as 'light' | 'dark' | null;
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const initial = savedTheme || (prefersDark ? 'dark' : 'light');
+    const initial: 'light' | 'dark' = savedTheme === 'dark' ? 'dark' : 'light';
 
     setTheme(initial);
     if (initial === 'dark') {
@@ -32,8 +31,9 @@ export function ThemeToggle({ className }: { className?: string }) {
     const doc = document as any;
     const isReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    // Fallback for browsers that do not support View Transitions API
+    // Smooth CSS color-fade fallback when View Transitions API is unavailable
     if (!doc.startViewTransition || isReducedMotion) {
+      document.documentElement.classList.add('theme-fade-transition');
       setTheme(next);
       localStorage.setItem('smoothconvert-theme', next);
       if (next === 'dark') {
@@ -42,24 +42,24 @@ export function ThemeToggle({ className }: { className?: string }) {
         document.documentElement.classList.remove('dark');
       }
       syncSystemBars(next);
+      setTimeout(() => {
+        document.documentElement.classList.remove('theme-fade-transition');
+      }, 360);
       return;
     }
 
-    // Always use the exact center of the toggle button as origin
+    // Use exact center of the toggle button as circular ripple origin
     const buttonRect = event.currentTarget.getBoundingClientRect();
     const x = buttonRect.left + buttonRect.width / 2;
     const y = buttonRect.top + buttonRect.height / 2;
 
-    // Calculate maximum distance to the furthest screen corner for full coverage
+    // Maximum radius to reach the farthest screen corner smoothly
     const endRadius = Math.hypot(
       Math.max(x, window.innerWidth - x),
       Math.max(y, window.innerHeight - y)
     );
 
-    // Sync system bars right when starting transition
-    syncSystemBars(next);
-
-    // Run circular ripple reveal using native View Transitions
+    // Run smooth GPU-composited circular reveal
     const transition = doc.startViewTransition(() => {
       flushSync(() => {
         setTheme(next);
@@ -73,6 +73,9 @@ export function ThemeToggle({ className }: { className?: string }) {
     });
 
     transition.ready.then(() => {
+      // Sync top & bottom system bars just as the expanding wave passes them
+      setTimeout(() => syncSystemBars(next), 120);
+
       const clipPath = [
         `circle(0px at ${x}px ${y}px)`,
         `circle(${endRadius}px at ${x}px ${y}px)`,
@@ -83,9 +86,10 @@ export function ThemeToggle({ className }: { className?: string }) {
           clipPath: clipPath,
         },
         {
-          duration: 380,
-          easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+          duration: 460,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           pseudoElement: '::view-transition-new(root)',
+          fill: 'both',
         }
       );
     });
