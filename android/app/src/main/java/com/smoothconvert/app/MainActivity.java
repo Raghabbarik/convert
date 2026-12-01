@@ -55,9 +55,11 @@ public class MainActivity extends BridgeActivity {
             if (resId > 0) {
                 float density = getResources().getDisplayMetrics().density;
                 int h = Math.round(getResources().getDimensionPixelSize(resId) / density);
-                if (h > 0) cachedTopDp = h;
+                if (h > 0)
+                    cachedTopDp = h;
             }
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
 
         // Enable edge-to-edge drawing so app background seamlessly reaches screen edges
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -71,19 +73,20 @@ public class MainActivity extends BridgeActivity {
             currentIsDark = (nightModeFlags == Configuration.UI_MODE_NIGHT_YES);
         }
 
-        // Keep content view unpadded so WebView draws edge-to-edge under status & nav bars
+        // Keep content view unpadded so WebView draws edge-to-edge under status & nav
+        // bars
         View contentView = findViewById(android.R.id.content);
         if (contentView != null) {
             contentView.setPadding(0, 0, 0, 0);
         }
 
-        // Dynamically track window insets (status bars, camera punch-holes/cutouts, navigation bars)
+        // Dynamically track window insets (status bars, camera punch-holes/cutouts,
+        // navigation bars)
         View decorView = getWindow().getDecorView();
         ViewCompat.setOnApplyWindowInsetsListener(decorView, (v, insets) -> {
             try {
                 Insets statusBarInsets = insets.getInsets(
-                    WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()
-                );
+                        WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout());
                 Insets navBarInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
                 float density = getResources().getDisplayMetrics().density;
 
@@ -106,17 +109,29 @@ public class MainActivity extends BridgeActivity {
         // Apply initial system bar theme immediately
         applySystemBarTheme(currentIsDark);
 
-        // Native JS interfaces for real-time bar color switching, safe areas, and direct mobile downloads
+        // Native JS interfaces for real-time bar color switching, safe areas, and
+        // direct mobile downloads
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
+
+            // Clear stale WebView cache whenever the app versionCode upgrades
+            try {
+                int currentVersionCode = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+                int savedVersionCode = prefs.getInt("last_version_code", -1);
+                if (savedVersionCode != currentVersionCode) {
+                    webView.clearCache(true);
+                    prefs.edit().putInt("last_version_code", currentVersionCode).apply();
+                }
+            } catch (Exception ignored) {}
+
             webView.addJavascriptInterface(new Object() {
                 @JavascriptInterface
                 public void setSystemBars(final boolean isDark) {
                     currentIsDark = isDark;
                     getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                        .edit()
-                        .putBoolean(KEY_IS_DARK, isDark)
-                        .apply();
+                            .edit()
+                            .putBoolean(KEY_IS_DARK, isDark)
+                            .apply();
                     runOnUiThread(() -> applySystemBarTheme(isDark));
                 }
 
@@ -134,7 +149,8 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new AndroidDownloader(), "AndroidDownloader");
         }
 
-        // Post-splash delayed checks to guarantee status bar color settles on OEM ROMs (Realme/Oppo/Xiaomi)
+        // Post-splash delayed checks to guarantee status bar color settles on OEM ROMs
+        // (Realme/Oppo/Xiaomi)
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             applySystemBarTheme(currentIsDark);
             injectSafeAreasIntoWebView();
@@ -155,13 +171,13 @@ public class MainActivity extends BridgeActivity {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     WebView webView = getBridge().getWebView();
                     String js = String.format(
-                        "document.documentElement.style.setProperty('--safe-area-inset-top', '%dpx');" +
-                        "document.documentElement.style.setProperty('--safe-area-inset-bottom', '%dpx');",
-                        cachedTopDp, cachedBottomDp
-                    );
+                            "document.documentElement.style.setProperty('--safe-area-inset-top', '%dpx');" +
+                                    "document.documentElement.style.setProperty('--safe-area-inset-bottom', '%dpx');",
+                            cachedTopDp, cachedBottomDp);
                     webView.evaluateJavascript(js, null);
                 }
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         });
     }
 
@@ -182,10 +198,9 @@ public class MainActivity extends BridgeActivity {
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                DOWNLOAD_CHANNEL_ID,
-                "SmoothConvert File Downloads",
-                NotificationManager.IMPORTANCE_HIGH
-            );
+                    DOWNLOAD_CHANNEL_ID,
+                    "SmoothConvert File Downloads",
+                    NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription("Notifications when your converted files finish downloading");
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {
@@ -205,7 +220,8 @@ public class MainActivity extends BridgeActivity {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
 
-                // Disable Android 10+ contrast enforcement (prevents forced grey/black background on bars)
+                // Disable Android 10+ contrast enforcement (prevents forced grey/black
+                // background on bars)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     window.setNavigationBarContrastEnforced(false);
                     window.setStatusBarContrastEnforced(false);
@@ -214,10 +230,11 @@ public class MainActivity extends BridgeActivity {
 
                 // Exact match with app CSS theme:
                 // Light mode: #F0F0F4
-                // Dark mode:  #18181B
+                // Dark mode: #18181B
                 final int targetColor = isDark ? 0xFF18181B : 0xFFF0F0F4;
 
-                // Status bar & Nav bar draw completely transparent to let app's own header and bottom nav show edge-to-edge
+                // Status bar & Nav bar draw completely transparent to let app's own header and
+                // bottom nav show edge-to-edge
                 window.setStatusBarColor(android.graphics.Color.TRANSPARENT);
                 window.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
                 window.setBackgroundDrawable(new ColorDrawable(targetColor));
@@ -236,8 +253,7 @@ public class MainActivity extends BridgeActivity {
     private void updateBarIconBrightness(Window window, View decorView, boolean isDark) {
         try {
             // Android modern InsetsController for light/dark icon appearances
-            WindowInsetsControllerCompat insetsController =
-                WindowCompat.getInsetsController(window, decorView);
+            WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(window, decorView);
             if (insetsController != null) {
                 // In light mode: dark icons on light bar (!isDark = true)
                 // In dark mode: light icons on dark bar (!isDark = false)
@@ -275,9 +291,11 @@ public class MainActivity extends BridgeActivity {
                     boolean saved = false;
 
                     String cleanMime = (mimeType != null && !mimeType.isEmpty() && !mimeType.equals("undefined"))
-                        ? mimeType : "application/octet-stream";
+                            ? mimeType
+                            : "application/octet-stream";
                     String cleanFilename = (filename != null && !filename.isEmpty())
-                        ? filename : ("download_" + System.currentTimeMillis() + ".pdf");
+                            ? filename
+                            : ("download_" + System.currentTimeMillis() + ".pdf");
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         ContentResolver resolver = getContentResolver();
@@ -297,7 +315,8 @@ public class MainActivity extends BridgeActivity {
                             }
                         }
                     } else {
-                        File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                        File downloadsDir = Environment
+                                .getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                         if (!downloadsDir.exists()) {
                             downloadsDir.mkdirs();
                         }
@@ -308,22 +327,22 @@ public class MainActivity extends BridgeActivity {
                             saved = true;
                         }
                         android.media.MediaScannerConnection.scanFile(
-                            MainActivity.this,
-                            new String[]{ destFile.getAbsolutePath() },
-                            new String[]{ cleanMime },
-                            null
-                        );
+                                MainActivity.this,
+                                new String[] { destFile.getAbsolutePath() },
+                                new String[] { cleanMime },
+                                null);
                     }
 
                     final boolean success = saved;
                     new Handler(Looper.getMainLooper()).post(() -> {
                         if (success) {
-                            Toast.makeText(MainActivity.this, "✅ Saved to Downloads: " + cleanFilename, Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this, "✅ Saved to Downloads: " + cleanFilename,
+                                    Toast.LENGTH_LONG).show();
 
                             // Trigger native notification with app logo icon
                             try {
-                                NotificationCompat.Builder notifBuilder =
-                                    new NotificationCompat.Builder(MainActivity.this, DOWNLOAD_CHANNEL_ID)
+                                NotificationCompat.Builder notifBuilder = new NotificationCompat.Builder(
+                                        MainActivity.this, DOWNLOAD_CHANNEL_ID)
                                         .setSmallIcon(R.drawable.ic_stat_name)
                                         .setContentTitle("Download Complete")
                                         .setContentText("Saved to Downloads: " + cleanFilename)
@@ -331,18 +350,20 @@ public class MainActivity extends BridgeActivity {
                                         .setAutoCancel(true);
 
                                 NotificationManagerCompat.from(MainActivity.this)
-                                    .notify((int) System.currentTimeMillis(), notifBuilder.build());
+                                        .notify((int) System.currentTimeMillis(), notifBuilder.build());
                             } catch (Exception notifEx) {
                                 // Notification permission optional on older Android
                             }
                         } else {
-                            Toast.makeText(MainActivity.this, "❌ Failed to save file to Downloads", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this, "❌ Failed to save file to Downloads", Toast.LENGTH_SHORT)
+                                    .show();
                         }
                     });
                 } catch (Exception e) {
                     e.printStackTrace();
                     new Handler(Looper.getMainLooper()).post(() -> {
-                        Toast.makeText(MainActivity.this, "Download error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MainActivity.this, "Download error: " + e.getMessage(), Toast.LENGTH_SHORT)
+                                .show();
                     });
                 }
             }).start();

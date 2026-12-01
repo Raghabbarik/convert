@@ -2738,22 +2738,34 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     </div>
                   </div>
 
-                  {/* Resolution & Quality */}
-                  <div className="space-y-1.5 pt-1">
+                  {/* Resolution & Quality - Direct Inline Selector (No Popup Dialog) */}
+                  <div className="space-y-2 pt-1">
                     <Label className="text-xs font-semibold">Image Resolution</Label>
-                    <Select
-                      value={String(qrResolution)}
-                      onValueChange={val => setQrResolution(Number(val))}
-                    >
-                      <SelectTrigger className="w-full h-11 text-xs rounded-xl bg-background font-medium">
-                        <SelectValue placeholder="Select resolution" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="512">Standard (512 × 512 px) - Fast & Small</SelectItem>
-                        <SelectItem value="1024">High Definition (1024 × 1024 px) - Recommended</SelectItem>
-                        <SelectItem value="2048">Ultra 4K Print (2048 × 2048 px) - Crystal Clear</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { value: 512, label: 'Standard', sub: '512 × 512 px' },
+                        { value: 1024, label: 'HD', sub: '1024 × 1024 px' },
+                        { value: 2048, label: 'Ultra 4K', sub: '2048 × 2048 px' },
+                      ].map(opt => {
+                        const isSelected = qrResolution === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setQrResolution(opt.value)}
+                            className={cn(
+                              'flex flex-col items-center justify-center py-2.5 px-2 rounded-xl border text-center transition-all touch-manipulation select-none active:scale-95',
+                              isSelected
+                                ? 'border-primary bg-primary/10 text-primary shadow-sm ring-1 ring-primary'
+                                : 'border-border bg-background text-foreground hover:border-primary/40'
+                            )}
+                          >
+                            <span className="text-xs font-bold leading-tight">{opt.label}</span>
+                            <span className="text-[10px] text-muted-foreground mt-0.5">{opt.sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
                   {/* Optional Brand Center Logo */}
