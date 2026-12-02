@@ -1,4 +1,14 @@
-const CODE_TO_EXT = {
+import { NextRequest, NextResponse } from 'next/server';
+
+export const runtime = 'nodejs';
+
+const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+};
+
+const CODE_TO_EXT: Record<string, string> = {
   '1': 'webp',
   '2': 'pdf',
   '3': 'png',
@@ -8,7 +18,7 @@ const CODE_TO_EXT = {
   '7': 'svg',
 };
 
-const MIME_BY_EXT = {
+const MIME_BY_EXT: Record<string, string> = {
   webp: 'image/webp',
   pdf: 'application/pdf',
   png: 'image/png',
@@ -21,7 +31,7 @@ const MIME_BY_EXT = {
 const SUPABASE_URL =
   process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://noiqfstrwwtgblyitsgo.supabase.co';
 
-async function resolveTmpfilesDownloadUrl(id, safeName) {
+async function resolveTmpfilesDownloadUrl(id: string, safeName: string): Promise<string | null> {
   const pageUrl = `https://tmpfiles.org/${id}/${encodeURIComponent(safeName)}`;
   const pageRes = await fetch(pageUrl, {
     headers: { 'User-Agent': 'Mozilla/5.0 SmoothConvert/1.0' },
@@ -32,21 +42,17 @@ async function resolveTmpfilesDownloadUrl(id, safeName) {
   return dlMatch ? dlMatch[0] : null;
 }
 
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
 
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
-
-  const code = String(req.query?.code || '').trim();
-  const rawName = String(req.query?.name || 'document').trim();
+export async function GET(req: NextRequest) {
+  const code = String(req.nextUrl.searchParams.get('code') || '').trim();
+  const rawName = String(req.nextUrl.searchParams.get('name') || 'document').trim();
   const safeName = rawName.replace(/[^a-zA-Z0-9._-]/g, '_') || 'document';
 
   if (!/^[A-Za-z0-9]{4,32}$/.test(code)) {
-    return res.status(400).json({ error: 'Invalid short code' });
+    return NextResponse.json({ error: 'Invalid short code' }, { status: 400, headers: CORS_HEADERS });
   }
 
   let upstreamUrl = '';
@@ -77,7 +83,7 @@ export default async function handler(req, res) {
     }
 
     if (!upstreamUrl) {
-      return res.status(404).json({ error: 'File not found or expired' });
+      return NextResponse.json({ error: 'File not found or expired' }, { status: 404, headers: CORS_HEADERS });
     }
 
     const upstream = await fetch(upstreamUrl, {
@@ -86,22 +92,36 @@ export default async function handler(req, res) {
     });
 
     if (!upstream.ok) {
-      return res.status(upstream.status === 404 ? 404 : 502).json({ error: 'File unavailable' });
+      return NextResponse.json(
+        { error: 'File unavailable' },
+        { status: upstream.status === 404 ? 404 : 502, headers: CORS_HEADERS }
+      );
     }
 
     const upstreamType = (upstream.headers.get('content-type') || '').toLowerCase();
     if (upstreamType.includes('text/html') || upstreamType.includes('application/json')) {
-      return res.status(404).json({ error: 'Upstream file expired or missing' });
+      return NextResponse.json(
+        { error: 'Upstream file expired or missing' },
+        { status: 404, headers: CORS_HEADERS }
+      );
     }
 
     const arrayBuffer = await upstream.arrayBuffer();
     const contentType = MIME_BY_EXT[inferredExt] || upstreamType || 'application/octet-stream';
 
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
-    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-    return res.status(200).send(Buffer.from(arrayBuffer));
-  } catch (err) {
-    return res.status(502).json({ error: err?.message || 'Failed to fetch hosted file' });
+    return new NextResponse(arrayBuffer, {
+      status: 200,
+      headers: {
+        ...CORS_HEADERS,
+        'Content-Type': contentType,
+        'Content-Disposition': `inline; filename="${safeName}"`,
+        'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+      },
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { error: err?.message || 'Failed to fetch hosted file' },
+      { status: 502, headers: CORS_HEADERS }
+    );
   }
 }
