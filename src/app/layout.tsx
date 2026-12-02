@@ -192,7 +192,7 @@ export default function RootLayout({
           }}
           className="fixed top-0 left-0 right-0 z-[45] pointer-events-none bg-background/75 supports-[backdrop-filter]:bg-background/65"
         />
-        <div className="relative flex min-h-dvh flex-col pb-32 lg:pb-0">
+        <div className="relative flex min-h-dvh flex-col pb-20 lg:pb-0">
           <main className="flex-1">{children}</main>
           <Footer />
         </div>

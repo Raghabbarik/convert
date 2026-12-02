@@ -279,16 +279,16 @@ export function Header({ onSearchChange }: HeaderProps) {
               style={{ paddingTop: 0, paddingBottom: 0 }}
               className="w-[84%] max-w-[330px] p-0 flex flex-col gap-0 overflow-hidden rounded-l-[28px] sm:rounded-l-[32px] border-l border-border/80 shadow-2xl bg-background"
             >
-              {/* Fixed Top Header below Android status bar so scrolled content never overlaps system icons */}
+              {/* Compact Fixed Top Header below Android status bar */}
               <div
                 style={{
-                  paddingTop: 'max(36px, calc(var(--safe-area-inset-top, 0px) + 12px), calc(env(safe-area-inset-top, 0px) + 12px))',
+                  paddingTop: 'max(18px, calc(var(--safe-area-inset-top, 0px) + 6px), calc(env(safe-area-inset-top, 0px) + 6px))',
                 }}
-                className="shrink-0 bg-background/95 backdrop-blur-md border-b border-border/80 px-4 pb-3"
+                className="shrink-0 bg-background/95 backdrop-blur-md border-b border-border/80 px-4 pb-2"
               >
-                <SheetHeader className="text-left pr-10">
-                  <SheetTitle className="flex items-center gap-2 text-base font-extrabold tracking-tight">
-                    <BrandLogo size={24} className="w-6 h-6 shadow-xs shadow-primary/20" />
+                <SheetHeader className="text-left pr-9">
+                  <SheetTitle className="flex items-center gap-2 text-sm font-extrabold tracking-tight leading-none py-0.5">
+                    <BrandLogo size={20} className="w-5 h-5 rounded-md shadow-xs shadow-primary/20" />
                     <span>Tools &amp; Menu</span>
                   </SheetTitle>
                 </SheetHeader>

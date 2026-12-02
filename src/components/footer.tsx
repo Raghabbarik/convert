@@ -5,8 +5,8 @@ import { BrandLogo } from '@/components/brand-logo';
 export function Footer() {
   const currentYear = new Date().getFullYear();
   return (
-    <footer className="bg-muted/40 border-t border-border/80 mt-16">
-      <div className="container mx-auto px-4 md:px-6 py-12">
+    <footer className="bg-muted/40 border-t border-border/80 mt-8">
+      <div className="container mx-auto px-4 md:px-6 py-7">
         <div className="grid gap-8 lg:grid-cols-5">
           {/* Brand & Mission Statement */}
           <div className="lg:col-span-1 space-y-4">
@@ -117,7 +117,7 @@ export function Footer() {
         </div>
 
         {/* Bottom copyright & legal links bar */}
-        <div className="mt-12 border-t border-border/60 pt-6 flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 pb-20 sm:pb-0">
+        <div className="mt-6 border-t border-border/60 pt-4 flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-3 pb-4 sm:pb-0">
           <p>
             &copy; {currentYear} SmoothConvert. All rights reserved. Zero server uploads. • Powered by{' '}
             <a

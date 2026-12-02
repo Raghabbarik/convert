@@ -72,9 +72,9 @@ const SheetContent = React.forwardRef<
       {children}
       <SheetPrimitive.Close
         style={{
-          top: 'max(36px, calc(var(--safe-area-inset-top, 0px) + 12px), calc(env(safe-area-inset-top, 0px) + 12px))',
+          top: 'max(16px, calc(var(--safe-area-inset-top, 0px) + 4px), calc(env(safe-area-inset-top, 0px) + 4px))',
         }}
-        className="absolute right-4 z-20 rounded-full p-1.5 opacity-80 ring-offset-background transition-opacity hover:opacity-100 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
+        className="absolute right-3.5 z-20 rounded-full p-1.5 opacity-80 ring-offset-background transition-opacity hover:opacity-100 hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary"
       >
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
