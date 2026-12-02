@@ -352,11 +352,11 @@ export const tools: Tool[] = [
   {
     slug: 'host-image-to-url',
     name: 'Host Image to URL',
-    description: 'Upload an image and get a shareable URL.',
+    description: 'Upload an image or PDF and get a short shareable URL.',
     iconName: 'ImageUp',
     icon: ImageUp,
     color: 'hsl(283, 75%, 53%)',
-    accept: 'image/*',
+    accept: 'image/*,application/pdf,.pdf',
     category: 'All',
   },
    {

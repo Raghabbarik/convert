@@ -70,7 +70,7 @@ export async function compressImageForStorage(file: File): Promise<CompressionRe
               return reject(new Error('Image compression failed'));
             }
 
-            const cleanBase = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const cleanBase = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'image';
             const compressedFileName = `${cleanBase}.webp`;
             const savings = Math.max(0, Math.round(((originalSize - blob.size) / originalSize) * 100));
 
@@ -105,7 +105,7 @@ export async function preparePdfForStorage(file: File): Promise<CompressionResul
     );
   }
 
-  const cleanBase = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cleanBase = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48) || 'document';
   const safeFileName = `${cleanBase}.pdf`;
 
   return {
@@ -124,10 +124,78 @@ export interface UploadResult {
   provider: 'supabase' | 'cloud';
 }
 
+const BASE62_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
 /**
- * Creates a clean branded SmoothConvert viewer URL that hides all Supabase database paths
+ * Generates an 8-character Base62 short code (e.g. tJXJx0ZB)
  */
-export function createBrandedViewerUrl(rawStorageUrl: string, fileName: string, mimeType: string): string {
+export function generateShortCode(length = 8): string {
+  let code = '';
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    for (let i = 0; i < length; i++) {
+      code += BASE62_CHARS[bytes[i] % BASE62_CHARS.length];
+    }
+  } else {
+    for (let i = 0; i < length; i++) {
+      code += BASE62_CHARS[Math.floor(Math.random() * BASE62_CHARS.length)];
+    }
+  }
+  // Reserve "tf*" prefix exclusively for tmpfiles fallback URLs
+  if (code.startsWith('tf')) {
+    code = 's' + code.slice(1);
+  }
+  return code;
+}
+
+/**
+ * Resolves a short path (<shortCode>/<fileName>) back to the underlying file URL
+ */
+export function resolveShortUrlToStorage(shortCode: string, fileName: string): {
+  url: string;
+  fileName: string;
+  mimeType: string;
+} {
+  const safeName = fileName || 'document';
+  const lower = safeName.toLowerCase();
+  const mimeType = lower.endsWith('.pdf')
+    ? 'application/pdf'
+    : lower.endsWith('.png')
+    ? 'image/png'
+    : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+    ? 'image/jpeg'
+    : 'image/webp';
+
+  const tfMatch = /^tf(\d+)$/.exec(shortCode);
+  if (tfMatch) {
+    return {
+      url: `https://tmpfiles.org/dl/${tfMatch[1]}/${safeName}`,
+      fileName: safeName,
+      mimeType,
+    };
+  }
+
+  return {
+    url: `${SUPABASE_URL}/storage/v1/object/public/qr-files/${shortCode}/${safeName}`,
+    fileName: safeName,
+    mimeType,
+  };
+}
+
+/**
+ * Creates a clean short branded URL: https://smoothconvert.vercel.app/<shortCode>/<fileName>
+ * (with backwards-compatible fallback if rawStorageUrl doesn't match deterministic paths)
+ */
+export function createBrandedViewerUrl(
+  rawStorageUrl: string,
+  fileName: string,
+  mimeType: string,
+  shortCode?: string
+): string {
+  if (shortCode) {
+    return `https://smoothconvert.vercel.app/${shortCode}/${encodeURIComponent(fileName)}`;
+  }
   try {
     const payload = JSON.stringify({ u: rawStorageUrl, n: fileName, t: mimeType });
     const token = typeof window !== 'undefined'
@@ -140,7 +208,7 @@ export function createBrandedViewerUrl(rawStorageUrl: string, fileName: string, 
 }
 
 /**
- * Decodes the secure branded viewer token back to the file metadata
+ * Decodes legacy ?doc= viewer tokens back to file metadata
  */
 export function decodeBrandedViewerToken(token: string): { url: string; fileName: string; mimeType: string } | null {
   try {
@@ -158,22 +226,22 @@ export function decodeBrandedViewerToken(token: string): { url: string; fileName
 }
 
 /**
- * Upload compressed file to Supabase Storage, with seamless auto-fallback
- * to high-speed public file cloud storage (tmpfiles.org) and wraps the
- * resulting link in a 100% white-labeled SmoothConvert viewer URL!
+ * Upload compressed file to Supabase Storage at deterministic path <8-char>/<filename>
+ * so the shared link is clean and short:
+ * https://smoothconvert.vercel.app/tJXJx0ZB/imagefilename
  */
 export async function uploadFileForQrCode(
   compressedFile: CompressionResult
 ): Promise<UploadResult> {
+  const shortCode = generateShortCode(8);
+  let resolvedShortCode = shortCode;
   let rawUrl = '';
   let provider: 'supabase' | 'cloud' = 'supabase';
 
-  // 1. Try Supabase Storage first
+  // 1. Try Supabase Storage first using deterministic <shortCode>/<fileName>
   try {
     const bucketName = 'qr-files';
-    const timestamp = Date.now();
-    const randomSuffix = Math.random().toString(36).substring(2, 8);
-    const targetPath = `${timestamp}-${randomSuffix}-${compressedFile.fileName}`;
+    const targetPath = `${shortCode}/${compressedFile.fileName}`;
     const uploadEndpoint = `${SUPABASE_URL}/storage/v1/object/${bucketName}/${targetPath}`;
 
     const res = await fetch(uploadEndpoint, {
@@ -191,7 +259,7 @@ export async function uploadFileForQrCode(
       rawUrl = `${SUPABASE_URL}/storage/v1/object/public/${bucketName}/${targetPath}`;
       provider = 'supabase';
     } else {
-      console.warn(`Supabase storage responded with status ${res.status}, initiating zero-config cloud fallback...`);
+      console.warn(`Supabase storage responded with status ${res.status}, initiating cloud fallback...`);
     }
   } catch (supabaseErr) {
     console.warn('Supabase storage not accessible, switching to backup cloud storage:', supabaseErr);
@@ -212,6 +280,10 @@ export async function uploadFileForQrCode(
         const json = await res.json();
         if (json?.data?.url) {
           rawUrl = json.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+          const idMatch = rawUrl.match(/tmpfiles\.org\/dl\/(\d+)\//);
+          if (idMatch) {
+            resolvedShortCode = `tf${idMatch[1]}`;
+          }
           provider = 'cloud';
         }
       }
@@ -220,15 +292,11 @@ export async function uploadFileForQrCode(
     }
   }
 
-  // 3. If both online uploads failed, fallback to local document identifier
   if (!rawUrl) {
-    const cleanId = Math.random().toString(36).substring(2, 10);
-    rawUrl = `https://smoothconvert.vercel.app/qr-converter?doc=${cleanId}&name=${encodeURIComponent(compressedFile.fileName)}`;
-    provider = 'cloud';
+    throw new Error('Could not upload file to cloud storage right now. Please check your internet connection and try again.');
   }
 
-  // Obfuscate storage link into a 100% white-labeled SmoothConvert URL (ZERO Supabase clues)
-  const brandedUrl = createBrandedViewerUrl(rawUrl, compressedFile.fileName, compressedFile.mimeType);
+  const brandedUrl = createBrandedViewerUrl(rawUrl, compressedFile.fileName, compressedFile.mimeType, resolvedShortCode);
 
   return {
     publicUrl: brandedUrl,

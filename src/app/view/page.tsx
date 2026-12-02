@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { BrandLogo } from '@/components/brand-logo';
+import { BrandWordmark } from '@/components/brand-wordmark';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,7 +21,7 @@ import {
   ZoomIn,
   Loader2,
 } from 'lucide-react';
-import { decodeBrandedViewerToken } from '@/lib/supabase-qr';
+import { decodeBrandedViewerToken, resolveShortUrlToStorage } from '@/lib/supabase-qr';
 import { downloadFile } from '@/lib/download-manager';
 
 function ViewerContent() {
@@ -43,7 +44,15 @@ function ViewerContent() {
   useEffect(() => {
     let resolvedData: { url: string; fileName: string; mimeType: string } | null = null;
 
-    if (docParam) {
+    // 1. Clean short URL path: /<8-char-code>/<filename> (e.g. /tJXJx0ZB/photo.webp)
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+    const shortMatch = /^\/([A-Za-z0-9]{7,16})\/([^/?#]+)\/?$/.exec(pathname);
+
+    if (shortMatch) {
+      const shortCode = shortMatch[1];
+      const rawFileName = decodeURIComponent(shortMatch[2]);
+      resolvedData = resolveShortUrlToStorage(shortCode, rawFileName);
+    } else if (docParam) {
       resolvedData = decodeBrandedViewerToken(docParam);
     } else if (directSrc) {
       resolvedData = {
@@ -56,9 +65,8 @@ function ViewerContent() {
     if (resolvedData) {
       setFileData(resolvedData);
 
-      // 1. Wipe query parameters from browser address bar immediately
-      // Result in address bar: https://smoothconvert.vercel.app/view (zero database clues)
-      if (typeof window !== 'undefined' && window.location.search) {
+      // Clean legacy query strings from address bar while keeping short /<code>/<filename> paths intact
+      if (!shortMatch && typeof window !== 'undefined' && window.location.search) {
         try {
           window.history.replaceState({}, document.title, window.location.pathname);
         } catch {
@@ -119,9 +127,7 @@ function ViewerContent() {
         <div className="container max-w-4xl mx-auto flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 group">
             <BrandLogo size={32} className="w-8 h-8 group-hover:scale-105 transition-transform shadow-xs" />
-            <span className="font-extrabold text-lg tracking-tight">
-              Smooth<span className="text-primary">Convert</span>
-            </span>
+            <BrandWordmark className="text-lg" />
           </Link>
 
           <div className="flex items-center gap-2">

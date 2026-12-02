@@ -1871,23 +1871,34 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         });
       }
 
-      // 25. HOST IMAGE TO URL
+      // 25. HOST IMAGE / PDF TO SHORT URL
       else if (tool.slug === 'host-image-to-url') {
-        setStatusMessage('Creating shareable image link...');
         const file = files[0];
-        const dataUrl = await new Promise<string>((res, rej) => {
-          const reader = new FileReader();
-          reader.onload = () => res(reader.result as string);
-          reader.onerror = rej;
-          reader.readAsDataURL(file);
-        });
+        if (file.size > 2 * 1024 * 1024) {
+          throw new Error(
+            `File size (${(file.size / (1024 * 1024)).toFixed(1)}MB) exceeds 2MB limit for instant cloud hosting.`
+          );
+        }
+
+        setStatusMessage(
+          isPdfFile(file) ? 'Preparing PDF and generating short URL...' : 'Optimizing image and generating short URL...'
+        );
+        setProgress(35);
+
+        const prepared = isPdfFile(file)
+          ? await preparePdfForStorage(file)
+          : await compressImageForStorage(file);
+
+        setProgress(65);
+        const { publicUrl } = await uploadFileForQrCode(prepared);
 
         setProgress(100);
         setResult({
-          url: dataUrl,
-          name: file.name,
+          url: publicUrl,
+          name: prepared.fileName,
           isShareableUrl: true,
           originalSize: file.size,
+          newSize: prepared.compressedSize,
         });
       }
 
@@ -5239,26 +5250,60 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <CheckCircle2 className="w-10 h-10" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-2xl font-bold">Image URL Generated!</h2>
-              <p className="text-sm text-muted-foreground">Your file is ready to share or embed.</p>
+              <h2 className="text-2xl font-bold">Short URL Generated!</h2>
+              <p className="text-sm text-muted-foreground">
+                Your clean short link is ready to copy, open, or share.
+              </p>
             </div>
-            <div className="relative max-w-xl mx-auto">
-              <Textarea readOnly value={result.url} className="h-24 resize-none pr-12 font-mono text-xs" />
+            <div className="flex items-center gap-2 max-w-xl mx-auto">
+              <Input readOnly value={result.url} className="h-11 font-mono text-xs sm:text-sm select-all bg-muted/40" />
               <Button
-                variant="ghost"
+                type="button"
+                variant="outline"
                 size="icon"
-                className="absolute top-2 right-2"
+                className="h-11 w-11 shrink-0"
                 onClick={() => {
                   navigator.clipboard.writeText(result.url);
-                  toast({ title: 'Copied to clipboard!' });
+                  toast({ title: 'Copied short URL to clipboard!' });
                 }}
+                title="Copy Short URL"
               >
                 <Copy className="h-4 w-4" />
               </Button>
             </div>
-            <Button variant="outline" size="lg" onClick={reset} className="w-full max-w-sm mx-auto">
+            <div className="flex flex-col sm:flex-row gap-2.5 max-w-xl mx-auto justify-center">
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => window.open(result.url, '_blank', 'noopener,noreferrer')}
+                className="gap-2 flex-1"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Open Link
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={async () => {
+                  if (typeof navigator !== 'undefined' && navigator.share) {
+                    try {
+                      await navigator.share({ title: result.name, url: result.url });
+                      return;
+                    } catch {}
+                  }
+                  navigator.clipboard?.writeText(result.url);
+                  toast({ title: 'Copied short URL to clipboard!' });
+                }}
+                className="gap-2 flex-1"
+              >
+                <Share2 className="w-4 h-4" />
+                Share URL
+              </Button>
+            </div>
+            <Button variant="ghost" size="sm" onClick={reset} className="mx-auto">
               <RotateCcw className="mr-2 w-4 h-4" />
-              Upload Another Image
+              Upload Another File
             </Button>
           </CardContent>
         </Card>
