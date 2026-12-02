@@ -2,32 +2,9 @@
 
 import React from 'react';
 import { cn } from '@/lib/utils';
+import { tools } from '@/lib/tools';
 
-type Tone = 'brand' | 'ink';
-
-/**
- * Determines whether a tool badge uses the brand primary purple-blue surface
- * or the deep matte ink-black surface (strictly keeping the brand + black palette).
- */
-const INK_SLUGS = new Set([
-  'split-pdf',
-  'remove-pages',
-  'organize-pdf',
-  'compress-image',
-  'compress-image-to-size',
-  'jpg-to-pdf',
-  'powerpoint-to-pdf',
-  'html-to-pdf',
-  'pdf-to-word',
-  'pdf-to-excel',
-  'rotate-pdf',
-  'add-watermark',
-  'unlock-pdf',
-  'host-image-to-url',
-  'pdf-to-image',
-  'exam-photo-resizer',
-  'passport-photo-maker',
-]);
+const TOOL_COLOR_MAP = new Map<string, string>(tools.map(t => [t.slug, t.color]));
 
 interface ToolLogoProps {
   slug: string;
@@ -49,8 +26,8 @@ const SVG_SIZE_CLASSES: Record<NonNullable<ToolLogoProps['size']>, string> = {
   lg: 'w-8 h-8 sm:w-10 sm:h-10',
 };
 
-export function getToolTone(slug: string): Tone {
-  return INK_SLUGS.has(slug) ? 'ink' : 'brand';
+export function getToolColor(slug: string): string {
+  return TOOL_COLOR_MAP.get(slug) || '#6246EA';
 }
 
 function ToolArtwork({ slug, accent }: { slug: string; accent: string }) {
@@ -78,7 +55,7 @@ function ToolArtwork({ slug, accent }: { slug: string; accent: string }) {
       return (
         <>
           <path d="M6 4h8l4 4v12a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 20V5.5A1.5 1.5 0 0 1 6 4z" stroke="currentColor" strokeWidth="1.8" />
-          <circle cx="15.5" cy="15.5" r="4.5" fill={accent} stroke="currentColor" strokeWidth="1.6" />
+          <circle cx="15.5" cy="15.5" r="4.5" fill="rgba(0,0,0,0.28)" stroke="currentColor" strokeWidth="1.6" />
           <path d="M13.8 13.8l3.4 3.4M17.2 13.8l-3.4 3.4" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
         </>
       );
@@ -273,7 +250,7 @@ function ToolArtwork({ slug, accent }: { slug: string; accent: string }) {
         <>
           <path d="M6 3.5h8l4 4v11.5a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5z" stroke="currentColor" strokeWidth="1.8" />
           <path d="M8 8.5h6M8 12h4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.7" />
-          <rect x="11.5" y="14" width="6.5" height="5" rx="1.2" fill={accent} />
+          <rect x="11.5" y="14" width="6.5" height="5" rx="1.2" fill="rgba(0,0,0,0.28)" stroke="currentColor" strokeWidth="1.2" />
           <path d="M14.8 15.2v2.6m-.8-2l.8-.6" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </>
       );
@@ -351,7 +328,7 @@ function ToolArtwork({ slug, accent }: { slug: string; accent: string }) {
         <>
           <rect x="3.5" y="4" width="17" height="12.5" rx="1.8" stroke="currentColor" strokeWidth="1.8" />
           <path d="M7 8h10M7 11.5h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          <circle cx="15.5" cy="15" r="3" fill={accent} stroke="currentColor" strokeWidth="1.5" />
+          <circle cx="15.5" cy="15" r="3" fill="rgba(0,0,0,0.25)" stroke="currentColor" strokeWidth="1.6" />
           <path d="M14 17.5V21l1.5-1 1.5 1v-3.5" stroke={accent} strokeWidth="1.6" strokeLinejoin="round" />
         </>
       );
@@ -419,16 +396,14 @@ function ToolArtwork({ slug, accent }: { slug: string; accent: string }) {
 }
 
 export function ToolLogo({ slug, size = 'md', className }: ToolLogoProps) {
-  const tone = getToolTone(slug);
-  const accent = tone === 'ink' ? '#7c65f6' : '#ddd6fe';
+  const bgColor = getToolColor(slug);
+  const accent = 'rgba(255, 255, 255, 0.92)';
 
   return (
     <div
+      style={{ backgroundColor: bgColor }}
       className={cn(
-        'flex items-center justify-center shrink-0 shadow-sm text-white select-none',
-        tone === 'brand'
-          ? 'bg-primary ring-1 ring-primary/20'
-          : 'bg-zinc-950 dark:bg-zinc-900 ring-1 ring-black/15 dark:ring-white/15',
+        'flex items-center justify-center shrink-0 shadow-sm text-white select-none ring-1 ring-black/10 dark:ring-white/15',
         SIZE_CLASSES[size],
         className
       )}
@@ -437,7 +412,7 @@ export function ToolLogo({ slug, size = 'md', className }: ToolLogoProps) {
         viewBox="0 0 24 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className={SVG_SIZE_CLASSES[size]}
+        className={cn(SVG_SIZE_CLASSES[size], 'drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]')}
         aria-hidden="true"
       >
         <ToolArtwork slug={slug} accent={accent} />
