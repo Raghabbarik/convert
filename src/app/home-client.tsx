@@ -4,9 +4,10 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
-import { tools as allTools, iconMap, Tool } from '@/lib/tools';
+import { tools as allTools, Tool } from '@/lib/tools';
 import { Header } from '@/components/header';
 import { BrandWordmark } from '@/components/brand-wordmark';
+import { ToolLogo } from '@/components/tool-logo';
 import {
   UploadCloud,
   Shield,
@@ -316,7 +317,6 @@ export function HomeClient() {
           {tools.length > 0 ? (
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-6">
               {tools.map(tool => {
-                const Icon = iconMap[tool.iconName];
                 const isPopular = popularSlugs.has(tool.slug);
 
                 return (
@@ -324,11 +324,13 @@ export function HomeClient() {
                     <Card className="h-full border-border/60 hover:border-primary/50 hover:shadow-lg transition-all duration-300 flex flex-col bg-card hover:-translate-y-1">
                       <CardContent className="p-3 sm:p-5 flex flex-col flex-grow justify-between">
                         <div>
-                          {/* Top Card Bar with Brand Logo Color Icon and Monochrome Badges */}
+                          {/* Top Card Bar with Distinct Tool Logo and Monochrome Badges */}
                           <div className="flex items-start justify-between mb-2.5 sm:mb-4">
-                            <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-primary text-white flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-sm shrink-0">
-                              <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-                            </div>
+                            <ToolLogo
+                              slug={tool.slug}
+                              size="md"
+                              className="transition-transform duration-300 group-hover:scale-110"
+                            />
 
                             <div className="flex items-center gap-1">
                               {isPopular && (

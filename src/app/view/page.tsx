@@ -22,7 +22,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { decodeBrandedViewerToken, resolveShortUrlToStorage } from '@/lib/supabase-qr';
-import { downloadFile } from '@/lib/download-manager';
+import { downloadFile, openInExternalBrowser } from '@/lib/download-manager';
 
 function ViewerContent() {
   const searchParams = useSearchParams();
@@ -33,20 +33,23 @@ function ViewerContent() {
 
   const [fileData, setFileData] = useState<{
     url: string;
+    fallbackUrl?: string;
     fileName: string;
     mimeType: string;
   } | null>(null);
   const [displayUrl, setDisplayUrl] = useState<string>('');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isZoomed, setIsZoomed] = useState(false);
 
   useEffect(() => {
-    let resolvedData: { url: string; fileName: string; mimeType: string } | null = null;
+    let cancelled = false;
+    let resolvedData: { url: string; fallbackUrl?: string; fileName: string; mimeType: string } | null = null;
 
-    // 1. Clean short URL path: /<8-char-code>/<filename> (e.g. /tJXJx0ZB/photo.webp)
+    // 1. Clean short URL path: /<code>/<filename> (e.g. /c1mhe296/photo.webp)
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
-    const shortMatch = /^\/([A-Za-z0-9]{7,16})\/([^/?#]+)\/?$/.exec(pathname);
+    const shortMatch = /^\/([A-Za-z0-9]{7,24})\/([^/?#]+)\/?$/.exec(pathname);
 
     if (shortMatch) {
       const shortCode = shortMatch[1];
@@ -62,35 +65,52 @@ function ViewerContent() {
       };
     }
 
-    if (resolvedData) {
-      setFileData(resolvedData);
+    if (!resolvedData) {
+      setIsLoading(false);
+      return;
+    }
 
-      // Clean legacy query strings from address bar while keeping short /<code>/<filename> paths intact
-      if (!shortMatch && typeof window !== 'undefined' && window.location.search) {
+    setFileData(resolvedData);
+    setLoadFailed(false);
+
+    // Clean legacy query strings from address bar while keeping short /<code>/<filename> paths intact
+    if (!shortMatch && typeof window !== 'undefined' && window.location.search) {
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch {
+        // Safe fallback
+      }
+    }
+
+    const loadBlob = async () => {
+      const candidates = [resolvedData!.url, resolvedData!.fallbackUrl].filter(Boolean) as string[];
+      for (const candidate of candidates) {
         try {
-          window.history.replaceState({}, document.title, window.location.pathname);
+          const res = await fetch(candidate);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          if (blob.size === 0 || blob.type.includes('text/html') || blob.type.includes('application/json')) {
+            continue;
+          }
+          if (!cancelled) {
+            setDisplayUrl(URL.createObjectURL(blob));
+            setIsLoading(false);
+          }
+          return;
         } catch {
-          // Safe fallback
+          // Try next candidate
         }
       }
+      if (!cancelled) {
+        setDisplayUrl(resolvedData!.fallbackUrl || resolvedData!.url);
+        setIsLoading(false);
+      }
+    };
 
-      // 2. Fetch file into an in-memory local blob URL (blob:https://smoothconvert.vercel.app/...)
-      // completely hiding the database storage origin from browser DevTools, context menus, and DOM
-      fetch(resolvedData.url)
-        .then(res => res.blob())
-        .then(blob => {
-          const localBlobUrl = URL.createObjectURL(blob);
-          setDisplayUrl(localBlobUrl);
-          setIsLoading(false);
-        })
-        .catch(() => {
-          // If CORS prevents blob extraction, fallback to resolved data safely
-          setDisplayUrl(resolvedData!.url);
-          setIsLoading(false);
-        });
-    } else {
-      setIsLoading(false);
-    }
+    loadBlob();
+    return () => {
+      cancelled = true;
+    };
   }, [docParam, directSrc, directName, directType]);
 
   const handleDownload = async () => {
@@ -201,7 +221,20 @@ function ViewerContent() {
             {/* Preview Box */}
             <Card className="overflow-hidden border-border/80 shadow-md bg-card/60 backdrop-blur-xs">
               <CardContent className="p-3 sm:p-6 flex flex-col items-center justify-center min-h-[340px]">
-                {isImage ? (
+                {loadFailed ? (
+                  <div className="text-center py-10 space-y-3">
+                    <div className="w-12 h-12 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
+                      <FileText className="w-6 h-6" />
+                    </div>
+                    <p className="text-sm font-bold">Could not load hosted image</p>
+                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                      This short link may have expired or is temporarily unreachable. Try uploading again in SmoothConvert.
+                    </p>
+                    <Button asChild size="sm" className="rounded-xl">
+                      <Link href="/host-image-to-url">Upload New File</Link>
+                    </Button>
+                  </div>
+                ) : isImage ? (
                   <div className="relative w-full flex flex-col items-center">
                     <div
                       onClick={() => setIsZoomed(!isZoomed)}
@@ -214,6 +247,13 @@ function ViewerContent() {
                         alt={fileData.fileName}
                         draggable={false}
                         onContextMenu={e => e.preventDefault()}
+                        onError={() => {
+                          if (fileData.fallbackUrl && displayUrl !== fileData.fallbackUrl) {
+                            setDisplayUrl(fileData.fallbackUrl);
+                          } else {
+                            setLoadFailed(true);
+                          }
+                        }}
                         className="max-h-[65vh] w-auto max-w-full object-contain mx-auto rounded-lg select-none"
                       />
                     </div>
@@ -233,13 +273,14 @@ function ViewerContent() {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          if (displayUrl || fileData.url) {
-                            window.open(displayUrl || fileData.url, '_blank');
+                          const target = displayUrl || fileData.url;
+                          if (target) {
+                            openInExternalBrowser(target);
                           }
                         }}
                         className="rounded-xl text-xs gap-1.5"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" /> Open in Full Tab
+                        <ExternalLink className="w-3.5 h-3.5" /> Open in Chrome Tab
                       </Button>
                     </div>
                   </div>

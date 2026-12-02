@@ -17,10 +17,11 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet';
-import { tools, iconMap } from '@/lib/tools';
+import { tools } from '@/lib/tools';
 import { ChevronDown, Search, Menu, X, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 import { BrandWordmark } from '@/components/brand-wordmark';
+import { ToolLogo } from '@/components/tool-logo';
 import { Input } from './ui/input';
 import { ThemeToggle } from './theme-toggle';
 
@@ -120,22 +121,14 @@ export function Header({ onSearchChange }: HeaderProps) {
                       Convert to PDF
                     </DropdownMenuLabel>
                     <div className="space-y-1">
-                      {convertToPdfTools.slice(0, 5).map(tool => {
-                        const Icon = iconMap[tool.iconName];
-                        return (
+                      {convertToPdfTools.slice(0, 5).map(tool => (
                           <DropdownMenuItem key={tool.slug} asChild className="cursor-pointer">
                             <Link href={`/${tool.slug}`} className="flex items-center gap-2.5 py-1.5">
-                              <span
-                                className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-white"
-                                style={{ backgroundColor: tool.color }}
-                              >
-                                <Icon className="w-3.5 h-3.5" />
-                              </span>
+                              <ToolLogo slug={tool.slug} size="xs" />
                               <span className="text-sm font-medium">{tool.name}</span>
                             </Link>
                           </DropdownMenuItem>
-                        );
-                      })}
+                      ))}
                     </div>
                   </div>
 
@@ -144,22 +137,14 @@ export function Header({ onSearchChange }: HeaderProps) {
                       Convert from PDF
                     </DropdownMenuLabel>
                     <div className="space-y-1">
-                      {convertFromPdfTools.slice(0, 5).map(tool => {
-                        const Icon = iconMap[tool.iconName];
-                        return (
+                      {convertFromPdfTools.slice(0, 5).map(tool => (
                           <DropdownMenuItem key={tool.slug} asChild className="cursor-pointer">
                             <Link href={`/${tool.slug}`} className="flex items-center gap-2.5 py-1.5">
-                              <span
-                                className="w-6 h-6 rounded-md flex items-center justify-center shrink-0 text-white"
-                                style={{ backgroundColor: tool.color }}
-                              >
-                                <Icon className="w-3.5 h-3.5" />
-                              </span>
+                              <ToolLogo slug={tool.slug} size="xs" />
                               <span className="text-sm font-medium">{tool.name}</span>
                             </Link>
                           </DropdownMenuItem>
-                        );
-                      })}
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -184,17 +169,14 @@ export function Header({ onSearchChange }: HeaderProps) {
                       Organize
                     </DropdownMenuLabel>
                     <div className="space-y-1">
-                      {organizeTools.map(t => {
-                        const Icon = iconMap[t.iconName];
-                        return (
+                      {organizeTools.map(t => (
                           <DropdownMenuItem key={t.slug} asChild className="cursor-pointer">
                             <Link href={`/${t.slug}`} className="flex items-center gap-2 text-xs py-1">
-                              <Icon className="w-3.5 h-3.5 text-primary" />
+                              <ToolLogo slug={t.slug} size="xs" className="w-5 h-5 rounded" />
                               <span>{t.name}</span>
                             </Link>
                           </DropdownMenuItem>
-                        );
-                      })}
+                      ))}
                     </div>
                   </div>
 
@@ -203,17 +185,14 @@ export function Header({ onSearchChange }: HeaderProps) {
                       Edit & Protect
                     </DropdownMenuLabel>
                     <div className="space-y-1">
-                      {[...editPdfTools, ...securityTools].map(t => {
-                        const Icon = iconMap[t.iconName];
-                        return (
+                      {[...editPdfTools, ...securityTools].map(t => (
                           <DropdownMenuItem key={t.slug} asChild className="cursor-pointer">
                             <Link href={`/${t.slug}`} className="flex items-center gap-2 text-xs py-1">
-                              <Icon className="w-3.5 h-3.5 text-indigo-500" />
+                              <ToolLogo slug={t.slug} size="xs" className="w-5 h-5 rounded" />
                               <span>{t.name}</span>
                             </Link>
                           </DropdownMenuItem>
-                        );
-                      })}
+                      ))}
                     </div>
                   </div>
 
@@ -222,17 +201,14 @@ export function Header({ onSearchChange }: HeaderProps) {
                       Optimize & Images
                     </DropdownMenuLabel>
                     <div className="space-y-1">
-                      {optimizeTools.map(t => {
-                        const Icon = iconMap[t.iconName];
-                        return (
+                      {optimizeTools.map(t => (
                           <DropdownMenuItem key={t.slug} asChild className="cursor-pointer">
                             <Link href={`/${t.slug}`} className="flex items-center gap-2 text-xs py-1">
-                              <Icon className="w-3.5 h-3.5 text-emerald-500" />
+                              <ToolLogo slug={t.slug} size="xs" className="w-5 h-5 rounded" />
                               <span>{t.name}</span>
                             </Link>
                           </DropdownMenuItem>
-                        );
-                      })}
+                      ))}
                     </div>
                   </div>
                 </div>

@@ -15,6 +15,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { Header } from '@/components/header';
+import { ToolLogo } from '@/components/tool-logo';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Accordion,
@@ -230,12 +231,11 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
 
         {/* Back Link and Header */}
         <header className="text-center mb-8">
-          <div
-            className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-2xl flex items-center justify-center mb-4 shadow-md transition-transform hover:scale-105"
-            style={{ backgroundColor: tool.color }}
-          >
-            <Icon className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
-          </div>
+          <ToolLogo
+            slug={tool.slug}
+            size="lg"
+            className="mx-auto mb-4 shadow-md transition-transform hover:scale-105"
+          />
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight mb-3 font-headline">
             {seoData?.h1 || tool.name}
           </h1>
@@ -376,19 +376,16 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
-              {relatedTools.map(rel => {
-                const RelIcon = iconMap[rel.iconName];
-                return (
+              {relatedTools.map(rel => (
                   <Link href={`/${rel.slug}`} key={rel.slug} className="group">
                     <Card className="h-full border-border/60 hover:border-primary/50 hover:shadow-md transition-all">
                       <CardContent className="p-3 sm:p-4 flex flex-col justify-between h-full">
                         <div className="flex items-center gap-2.5 sm:gap-3 mb-1.5 sm:mb-2">
-                          <div
-                            className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center text-white shrink-0 group-hover:scale-105 transition-transform"
-                            style={{ backgroundColor: rel.color }}
-                          >
-                            <RelIcon className="w-4 h-4" />
-                          </div>
+                          <ToolLogo
+                            slug={rel.slug}
+                            size="sm"
+                            className="group-hover:scale-105 transition-transform"
+                          />
                           <span className="font-semibold text-xs sm:text-sm group-hover:text-primary transition-colors line-clamp-1">
                             {rel.name}
                           </span>
@@ -399,8 +396,7 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
                       </CardContent>
                     </Card>
                   </Link>
-                );
-              })}
+              ))}
             </div>
           </nav>
         )}

@@ -149,11 +149,23 @@ export function generateShortCode(length = 8): string {
   return code;
 }
 
+const CODE_TO_EXT: Record<string, string> = {
+  '1': 'webp',
+  '2': 'pdf',
+  '3': 'png',
+  '4': 'jpg',
+  '5': 'jpeg',
+  '6': 'gif',
+  '7': 'svg',
+};
+
 /**
  * Resolves a short path (<shortCode>/<fileName>) back to the underlying file URL
+ * routed through the CORS-safe SmoothConvert /api/file proxy (with direct CDN fallback).
  */
 export function resolveShortUrlToStorage(shortCode: string, fileName: string): {
   url: string;
+  fallbackUrl?: string;
   fileName: string;
   mimeType: string;
 } {
@@ -167,10 +179,49 @@ export function resolveShortUrlToStorage(shortCode: string, fileName: string): {
     ? 'image/jpeg'
     : 'image/webp';
 
+  const encodedName = encodeURIComponent(safeName);
+  const proxyBase =
+    typeof window !== 'undefined' && window.location.origin.startsWith('https://smoothconvert')
+      ? window.location.origin
+      : 'https://smoothconvert.vercel.app';
+  const proxyUrl = `${proxyBase}/api/file?code=${encodeURIComponent(shortCode)}&name=${encodedName}`;
+
+  const cbMatch = /^c([1-7])([A-Za-z0-9]+)$/.exec(shortCode);
+  if (cbMatch) {
+    const ext = CODE_TO_EXT[cbMatch[1]] || 'webp';
+    return {
+      url: proxyUrl,
+      fallbackUrl: `https://files.catbox.moe/${cbMatch[2]}.${ext}`,
+      fileName: safeName,
+      mimeType: ext === 'pdf' ? 'application/pdf' : mimeType,
+    };
+  }
+
+  const ugMatch = /^u([a-z])([1-7])([A-Za-z0-9]+)$/.exec(shortCode);
+  if (ugMatch) {
+    const ext = CODE_TO_EXT[ugMatch[2]] || 'webp';
+    return {
+      url: proxyUrl,
+      fallbackUrl: `https://${ugMatch[1]}.uguu.se/${ugMatch[3]}.${ext}`,
+      fileName: safeName,
+      mimeType: ext === 'pdf' ? 'application/pdf' : mimeType,
+    };
+  }
+
+  const tfNewMatch = /^t0([A-Za-z0-9]+)$/.exec(shortCode);
+  if (tfNewMatch) {
+    return {
+      url: proxyUrl,
+      fileName: safeName,
+      mimeType,
+    };
+  }
+
   const tfMatch = /^tf(\d+)$/.exec(shortCode);
   if (tfMatch) {
     return {
-      url: `https://tmpfiles.org/dl/${tfMatch[1]}/${safeName}`,
+      url: proxyUrl,
+      fallbackUrl: `https://tmpfiles.org/dl/${tfMatch[1]}/${safeName}`,
       fileName: safeName,
       mimeType,
     };
@@ -178,6 +229,7 @@ export function resolveShortUrlToStorage(shortCode: string, fileName: string): {
 
   return {
     url: `${SUPABASE_URL}/storage/v1/object/public/qr-files/${shortCode}/${safeName}`,
+    fallbackUrl: proxyUrl,
     fileName: safeName,
     mimeType,
   };
@@ -226,9 +278,9 @@ export function decodeBrandedViewerToken(token: string): { url: string; fileName
 }
 
 /**
- * Upload compressed file to Supabase Storage at deterministic path <8-char>/<filename>
- * so the shared link is clean and short:
- * https://smoothconvert.vercel.app/tJXJx0ZB/imagefilename
+ * Upload compressed file via SmoothConvert API (permanent Catbox -> Uguu -> Tmpfiles),
+ * with Supabase Storage & direct tmpfiles fallbacks, returning a clean short link:
+ * https://smoothconvert.vercel.app/<shortCode>/<filename>
  */
 export async function uploadFileForQrCode(
   compressedFile: CompressionResult
@@ -236,9 +288,40 @@ export async function uploadFileForQrCode(
   const shortCode = generateShortCode(8);
   let resolvedShortCode = shortCode;
   let rawUrl = '';
-  let provider: 'supabase' | 'cloud' = 'supabase';
+  let provider: 'supabase' | 'cloud' = 'cloud';
 
-  // 1. Try Supabase Storage first using deterministic <shortCode>/<fileName>
+  // 1. Primary: SmoothConvert CORS-safe Upload Proxy -> Catbox.moe (permanent) / Uguu / Tmpfiles
+  try {
+    const apiBase =
+      typeof window !== 'undefined' && window.location.origin.startsWith('https://smoothconvert')
+        ? window.location.origin
+        : 'https://smoothconvert.vercel.app';
+
+    const apiRes = await fetch(`${apiBase}/api/upload?name=${encodeURIComponent(compressedFile.fileName)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': compressedFile.mimeType || 'application/octet-stream',
+        'X-File-Name': encodeURIComponent(compressedFile.fileName),
+        'X-Mime-Type': compressedFile.mimeType || 'application/octet-stream',
+      },
+      body: compressedFile.blob,
+    });
+
+    if (apiRes.ok) {
+      const data = await apiRes.json();
+      if (data?.ok && data?.shortCode && data?.publicUrl) {
+        return {
+          publicUrl: data.publicUrl,
+          rawStorageUrl: data.rawUrl || data.publicUrl,
+          provider: 'cloud',
+        };
+      }
+    }
+  } catch (proxyErr) {
+    console.warn('SmoothConvert upload proxy unavailable, trying fallback storage:', proxyErr);
+  }
+
+  // 2. Try Supabase Storage using deterministic <shortCode>/<fileName>
   try {
     const bucketName = 'qr-files';
     const targetPath = `${shortCode}/${compressedFile.fileName}`;
@@ -265,7 +348,7 @@ export async function uploadFileForQrCode(
     console.warn('Supabase storage not accessible, switching to backup cloud storage:', supabaseErr);
   }
 
-  // 2. High-speed public file host fallback (tmpfiles.org)
+  // 3. Direct tmpfiles.org fallback
   if (!rawUrl) {
     try {
       const formData = new FormData();
@@ -279,10 +362,10 @@ export async function uploadFileForQrCode(
       if (res.ok) {
         const json = await res.json();
         if (json?.data?.url) {
-          rawUrl = json.data.url.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
-          const idMatch = rawUrl.match(/tmpfiles\.org\/dl\/(\d+)\//);
+          rawUrl = String(json.data.url);
+          const idMatch = rawUrl.match(/tmpfiles\.org\/(?:dl\/)?([A-Za-z0-9]+)\//);
           if (idMatch) {
-            resolvedShortCode = `tf${idMatch[1]}`;
+            resolvedShortCode = `t0${idMatch[1]}`;
           }
           provider = 'cloud';
         }

@@ -260,3 +260,21 @@ export async function openConvertedFile(downloadUrl: string, filename: string): 
   }
   window.open(downloadUrl, '_blank', 'noopener,noreferrer');
 }
+
+/**
+ * Open a remote HTTP/HTTPS URL directly in the external browser (Chrome tab on Android APK),
+ * never trapping the user inside an in-app WebView tab.
+ */
+export function openInExternalBrowser(url: string): void {
+  if (!url || typeof window === 'undefined') return;
+  const androidDownloader = (window as any).AndroidDownloader;
+  if (androidDownloader && typeof androidDownloader.openExternalUrl === 'function') {
+    try {
+      androidDownloader.openExternalUrl(url);
+      return;
+    } catch (e) {
+      console.warn('Native Android external browser launch failed:', e);
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

@@ -60,7 +60,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { generateVerifiableCertificatePdf } from '@/lib/certificate-generator';
-import { downloadFile, shareFile, openConvertedFile } from '@/lib/download-manager';
+import { downloadFile, shareFile, openConvertedFile, openInExternalBrowser } from '@/lib/download-manager';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -2731,8 +2731,19 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                                   toast({ title: 'Copied link to clipboard!' });
                                 }}
                                 className="h-8 px-2 text-xs shrink-0"
+                                title="Copy Link"
                               >
                                 <Copy className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => openInExternalBrowser(qrSupabasePublicUrl)}
+                                className="h-8 px-2 text-xs shrink-0"
+                                title="Open in Chrome"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
                               </Button>
                             </div>
                           </div>
@@ -5275,11 +5286,11 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <Button
                 type="button"
                 size="lg"
-                onClick={() => window.open(result.url, '_blank', 'noopener,noreferrer')}
+                onClick={() => openInExternalBrowser(result.url)}
                 className="gap-2 flex-1"
               >
                 <ExternalLink className="w-4 h-4" />
-                Open Link
+                Open in Chrome
               </Button>
               <Button
                 type="button"

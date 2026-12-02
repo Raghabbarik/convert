@@ -458,5 +458,27 @@ public class MainActivity extends BridgeActivity {
                 }
             }).start();
         }
+
+        @JavascriptInterface
+        public void openExternalUrl(final String url) {
+            runOnUiThread(() -> {
+                try {
+                    if (url == null || url.trim().isEmpty()) return;
+                    Uri uri = Uri.parse(url.trim());
+                    Intent chromeIntent = new Intent(Intent.ACTION_VIEW, uri);
+                    chromeIntent.setPackage("com.android.chrome");
+                    chromeIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(chromeIntent);
+                    } catch (Exception noChrome) {
+                        Intent browserIntent = new Intent(Intent.ACTION_VIEW, uri);
+                        browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(browserIntent);
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Cannot open URL: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
     }
 }

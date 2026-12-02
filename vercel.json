@@ -2,7 +2,7 @@
   "framework": "nextjs",
   "rewrites": [
     {
-      "source": "/:code((?!_next|pdfjs)[A-Za-z0-9]{7,16})/:filename",
+      "source": "/:code((?!_next|pdfjs|api)[A-Za-z0-9]{7,24})/:filename",
       "destination": "/view"
     }
   ]
