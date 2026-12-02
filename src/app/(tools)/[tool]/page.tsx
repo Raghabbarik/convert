@@ -9,8 +9,6 @@ import { Button } from '@/components/ui/button';
 import {
   ChevronRight,
   Sparkles,
-  ShieldCheck,
-  Zap,
   CheckCircle2,
   Lock,
   HelpCircle,
@@ -244,18 +242,6 @@ export default async function ToolPage({ params }: { params: Promise<{ tool: str
           <p className="max-w-2xl mx-auto text-muted-foreground text-sm sm:text-base leading-relaxed">
             {seoData?.subtitle || tool.description}
           </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 mt-4 text-xs font-medium text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="w-4 h-4" /> 100% In-Browser Privacy
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400">
-              <Zap className="w-4 h-4" /> Zero Upload Wait Time
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-              <CheckCircle2 className="w-4 h-4" /> No File Limits & Free
-            </span>
-          </div>
         </header>
 
         {/* Main Interactive Tool Client Area */}

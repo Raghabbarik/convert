@@ -13,8 +13,10 @@ export interface PageTextItem {
   fontName?: string;
   fontFamily: 'Helvetica' | 'Times' | 'Courier';
   isBold: boolean;
+  isItalic?: boolean;
   angleDeg?: number;
   color: { r: number; g: number; b: number };
+  bgColor?: { r: number; g: number; b: number };
   // Normalized percentage coordinates (origin at top-left, 0-100%, for responsive CSS overlay)
   leftPercent: number;
   topPercent: number;
@@ -44,6 +46,7 @@ export interface ModifiedTextItem {
     fontSize: number;
     color: { r: number; g: number; b: number };
     isBold?: boolean;
+    isItalic?: boolean;
     fontFamily?: 'Helvetica' | 'Times' | 'Courier';
   };
 }
@@ -66,6 +69,7 @@ export interface CustomAnnotationItem {
   color: { r: number; g: number; b: number };
   hasBackground: boolean;
   isBold?: boolean;
+  isItalic?: boolean;
   fontFamily?: 'Helvetica' | 'Times' | 'Courier';
 }
 
@@ -138,13 +142,46 @@ export async function extractPageTextLayer(
     const pdfWidth = Math.max(item.width || 10, fontSize * 0.5);
     const pdfHeight = Math.max(Math.min(item.height || fontSize, fontSize * 1.4), fontSize);
 
-    // Font family and weight detection
-    const rawFont = (item.fontName || '').toLowerCase();
-    const isBold = rawFont.includes('bold') || rawFont.includes('black') || rawFont.includes('heavy') || rawFont.includes('bolder');
+    // Resolve real embedded PDF font name via commonObjs & styles (item.fontName alone is often g_d0_f1)
+    let resolvedFontName = (item.fontName || '').toLowerCase();
+    try {
+      const styleInfo = (textContent.styles as Record<string, any> | undefined)?.[item.fontName];
+      if (styleInfo?.fontFamily) {
+        resolvedFontName += ` ${String(styleInfo.fontFamily).toLowerCase()}`;
+      }
+      const commonObj = (page as any).commonObjs?.has?.(item.fontName)
+        ? (page as any).commonObjs.get(item.fontName)
+        : null;
+      if (commonObj?.name) {
+        resolvedFontName += ` ${String(commonObj.name).toLowerCase()}`;
+      }
+    } catch {
+      // Ignore font object lookup errors
+    }
+
+    const isBold =
+      resolvedFontName.includes('bold') ||
+      resolvedFontName.includes('black') ||
+      resolvedFontName.includes('heavy') ||
+      resolvedFontName.includes('semibold') ||
+      resolvedFontName.includes('demi') ||
+      resolvedFontName.includes('-bd') ||
+      resolvedFontName.includes(',bold');
+    const isItalic =
+      resolvedFontName.includes('italic') ||
+      resolvedFontName.includes('oblique') ||
+      resolvedFontName.includes('slant');
     const fontFamily: 'Helvetica' | 'Times' | 'Courier' =
-      rawFont.includes('times') || rawFont.includes('serif') || rawFont.includes('roman')
+      resolvedFontName.includes('times') ||
+      resolvedFontName.includes('serif') ||
+      resolvedFontName.includes('roman') ||
+      resolvedFontName.includes('georgia') ||
+      resolvedFontName.includes('garamond') ||
+      resolvedFontName.includes('cambria')
         ? 'Times'
-        : rawFont.includes('courier') || rawFont.includes('mono') || rawFont.includes('consolas')
+        : resolvedFontName.includes('courier') ||
+          resolvedFontName.includes('mono') ||
+          resolvedFontName.includes('consolas')
         ? 'Courier'
         : 'Helvetica';
 
@@ -174,8 +211,10 @@ export async function extractPageTextLayer(
       fontName: item.fontName,
       fontFamily,
       isBold,
+      isItalic,
       angleDeg,
       color: { r: 0, g: 0, b: 0 },
+      bgColor: { r: 255, g: 255, b: 255 },
       leftPercent,
       topPercent,
       widthPercent,
@@ -205,8 +244,39 @@ export async function applyAdvancedPdfEdits(
   const pdfDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
   const fontHelvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontHelveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontHelveticaOblique = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
+  const fontHelveticaBoldOblique = await pdfDoc.embedFont(StandardFonts.HelveticaBoldOblique);
   const fontTimes = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+  const fontTimesBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const fontTimesItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
+  const fontTimesBoldItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanBoldItalic);
   const fontCourier = await pdfDoc.embedFont(StandardFonts.Courier);
+  const fontCourierBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
+  const fontCourierOblique = await pdfDoc.embedFont(StandardFonts.CourierOblique);
+  const fontCourierBoldOblique = await pdfDoc.embedFont(StandardFonts.CourierBoldOblique);
+
+  const pickMatchingFont = (
+    family: 'Helvetica' | 'Times' | 'Courier' = 'Helvetica',
+    bold = false,
+    italic = false
+  ) => {
+    if (family === 'Times') {
+      if (bold && italic) return fontTimesBoldItalic;
+      if (bold) return fontTimesBold;
+      if (italic) return fontTimesItalic;
+      return fontTimes;
+    }
+    if (family === 'Courier') {
+      if (bold && italic) return fontCourierBoldOblique;
+      if (bold) return fontCourierBold;
+      if (italic) return fontCourierOblique;
+      return fontCourier;
+    }
+    if (bold && italic) return fontHelveticaBoldOblique;
+    if (bold) return fontHelveticaBold;
+    if (italic) return fontHelveticaOblique;
+    return fontHelvetica;
+  };
 
   const pages = pdfDoc.getPages();
   const totalPages = pages.length;
@@ -233,35 +303,33 @@ export async function applyAdvancedPdfEdits(
       }
     }
 
-    // 2. Apply Modified text items (whiteout the original text + render new text)
+    // 2. Apply Modified text items (tight local-background mask over old glyphs + exact matching replacement text)
     if (pageState.modifiedItems && pageState.modifiedItems.length > 0) {
       for (const mod of pageState.modifiedItems) {
         const offX = mod.offsetX || 0;
         const offY = mod.offsetY || 0;
-        const pad = mod.maskPadding !== undefined ? mod.maskPadding : 2;
+        const pad = mod.maskPadding !== undefined ? mod.maskPadding : 0.5;
 
-        // A. Mask the original text box cleanly (with descender and ascender margins)
+        // A. Mask the original text box cleanly with exact sampled background color and tight vertical bounds
         const wc = mod.whiteout.color || { r: 255, g: 255, b: 255 };
         const baseFontSize = mod.textPos.fontSize || 12;
-        const maskHeight = Math.max(mod.whiteout.height, baseFontSize * 1.35);
+        const maskHeight = Math.max(mod.whiteout.height, baseFontSize * 1.15);
         page.drawRectangle({
-          x: mod.whiteout.x - pad - 1,
-          y: mod.whiteout.y - pad - baseFontSize * 0.25,
-          width: mod.whiteout.width + pad * 2 + 2,
-          height: maskHeight + pad * 2 + 2,
+          x: mod.whiteout.x - pad,
+          y: mod.whiteout.y - pad - baseFontSize * 0.22,
+          width: mod.whiteout.width + pad * 2,
+          height: maskHeight + pad * 2,
           color: rgb(wc.r / 255, wc.g / 255, wc.b / 255),
         });
 
-        // B. Render the new replacement text if not empty
+        // B. Render the new replacement text seamlessly matching original font, size, style, and ink color
         const safeText = sanitizeTextForPdfLib(mod.newText);
         if (safeText.trim()) {
-          const font = mod.textPos.isBold
-            ? fontHelveticaBold
-            : mod.textPos.fontFamily === 'Times'
-            ? fontTimes
-            : mod.textPos.fontFamily === 'Courier'
-            ? fontCourier
-            : fontHelvetica;
+          const font = pickMatchingFont(
+            mod.textPos.fontFamily || 'Helvetica',
+            Boolean(mod.textPos.isBold),
+            Boolean(mod.textPos.isItalic)
+          );
 
           const col = mod.textPos.color || { r: 0, g: 0, b: 0 };
           const fontSize = mod.textPos.fontSize || 12;
@@ -283,13 +351,11 @@ export async function applyAdvancedPdfEdits(
         const safeText = sanitizeTextForPdfLib(ann.text);
         if (!safeText.trim()) continue;
 
-        const font = ann.isBold
-          ? fontHelveticaBold
-          : ann.fontFamily === 'Times'
-          ? fontTimes
-          : ann.fontFamily === 'Courier'
-          ? fontCourier
-          : fontHelvetica;
+        const font = pickMatchingFont(
+          ann.fontFamily || 'Helvetica',
+          Boolean(ann.isBold),
+          Boolean(ann.isItalic)
+        );
 
         const fontSize = ann.fontSize || 14;
         const col = ann.color || { r: 0, g: 0, b: 0 };

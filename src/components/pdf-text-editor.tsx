@@ -88,6 +88,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
   const [fontSize, setFontSize] = useState<number>(14);
   const [fontColor, setFontColor] = useState<{ r: number; g: number; b: number }>({ r: 0, g: 0, b: 0 });
   const [isBold, setIsBold] = useState(false);
+  const [isItalic, setIsItalic] = useState(false);
   const [fontFamily, setFontFamily] = useState<'Helvetica' | 'Times' | 'Courier'>('Helvetica');
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -146,12 +147,13 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
         newText: nextText,
         offsetX: existingMod?.offsetX || 0,
         offsetY: existingMod?.offsetY || 0,
-        maskPadding: existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 2,
+        maskPadding: existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 0.5,
         whiteout: existingMod?.whiteout || {
-          x: scanned.pdfX - 1,
-          y: scanned.pdfY - 3,
-          width: scanned.pdfWidth + 4,
-          height: scanned.pdfHeight + 6,
+          x: scanned.pdfX - 0.5,
+          y: scanned.pdfY - 1,
+          width: scanned.pdfWidth + 1.5,
+          height: scanned.pdfHeight + 2,
+          color: scanned.bgColor || { r: 255, g: 255, b: 255 },
         },
         textPos: {
           x: scanned.pdfX,
@@ -159,6 +161,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
           fontSize: nextFontSize,
           color: nextColor,
           isBold: nextBold,
+          isItalic,
           fontFamily,
         },
       });
@@ -229,18 +232,49 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
           height: unscaledViewport.height,
         });
 
-        // Scan text layer
+        // Scan text layer & sample true local ink + page background color
         const textLayer = await extractPageTextLayer(file, safePage);
         if (ctx) {
           for (const item of textLayer.items) {
             try {
-              const sampleX = Math.floor((item.leftPercent / 100) * canvas.width + 2);
-              const sampleY = Math.floor((item.topPercent / 100) * canvas.height + (item.fontSize * renderScale) / 2);
-              if (sampleX >= 0 && sampleX < canvas.width && sampleY >= 0 && sampleY < canvas.height) {
-                const pixel = ctx.getImageData(sampleX, sampleY, 1, 1).data;
-                if (pixel[0] < 240 || pixel[1] < 240 || pixel[2] < 240) {
-                  item.color = { r: pixel[0], g: pixel[1], b: pixel[2] };
+              const x0 = Math.max(0, Math.floor((item.leftPercent / 100) * canvas.width));
+              const y0 = Math.max(0, Math.floor((item.topPercent / 100) * canvas.height));
+              const bw = Math.max(4, Math.min(canvas.width - x0, Math.ceil((item.widthPercent / 100) * canvas.width)));
+              const bh = Math.max(4, Math.min(canvas.height - y0, Math.ceil((item.heightPercent / 100) * canvas.height)));
+
+              // Sample background color just above top edge of text box (lightest luminance pixel)
+              const bgSampleY = Math.max(0, y0 - 2);
+              const bgSample = ctx.getImageData(x0, bgSampleY, Math.min(8, bw), 1).data;
+              let bestBg = { r: 255, g: 255, b: 255 };
+              let maxLum = -1;
+              for (let p = 0; p < bgSample.length; p += 4) {
+                const lum = bgSample[p] + bgSample[p + 1] + bgSample[p + 2];
+                if (lum > maxLum) {
+                  maxLum = lum;
+                  bestBg = { r: bgSample[p], g: bgSample[p + 1], b: bgSample[p + 2] };
                 }
+              }
+              item.bgColor = bestBg;
+
+              // Scan interior pixels for darkest foreground stroke pixel contrasting with background
+              const boxData = ctx.getImageData(x0, y0, Math.min(bw, 120), bh).data;
+              let minInkLum = 999;
+              let bestInk = { r: 0, g: 0, b: 0 };
+              let foundInk = false;
+              const bgLum = bestBg.r + bestBg.g + bestBg.b;
+              for (let p = 0; p < boxData.length; p += 4) {
+                const r = boxData[p];
+                const g = boxData[p + 1];
+                const b = boxData[p + 2];
+                const lum = r + g + b;
+                if (bgLum - lum > 45 && lum < minInkLum) {
+                  minInkLum = lum;
+                  bestInk = { r, g, b };
+                  foundInk = true;
+                }
+              }
+              if (foundInk) {
+                item.color = bestInk;
               }
             } catch (ignored) {}
           }
@@ -279,12 +313,13 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
     setSelectedItemId(item.id);
     setEditingItemId(item.id);
 
-    // Look up if already modified
+    // Look up if already modified (preserve fractional fontSize so size matches neighboring text exactly)
     const existingMod = currentPageState.modifiedItems.find((m) => m.id === item.id);
     setInlineEditText(existingMod ? existingMod.newText : item.text);
-    setFontSize(existingMod ? existingMod.textPos.fontSize : Math.round(item.fontSize));
+    setFontSize(existingMod ? existingMod.textPos.fontSize : Number(item.fontSize.toFixed(2)));
     setFontColor(existingMod ? existingMod.textPos.color : item.color);
     setIsBold(existingMod ? existingMod.textPos.isBold || false : item.isBold);
+    setIsItalic(existingMod ? existingMod.textPos.isItalic || false : Boolean(item.isItalic));
     setFontFamily(existingMod ? existingMod.textPos.fontFamily || 'Helvetica' : item.fontFamily);
   };
 
@@ -305,7 +340,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
       const existingMod = page.modifiedItems.find((m) => m.id === item.id);
       const offX = existingMod?.offsetX || 0;
       const offY = existingMod?.offsetY || 0;
-      const maskPad = existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 2;
+      const maskPad = existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 0.5;
 
       // Commit modification entry so it is permanently burned on save
       filteredMods.push({
@@ -316,10 +351,11 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
         offsetY: offY,
         maskPadding: maskPad,
         whiteout: {
-          x: item.pdfX - 1,
-          y: item.pdfY - 3,
-          width: item.pdfWidth + 4,
-          height: item.pdfHeight + 6,
+          x: item.pdfX - 0.5,
+          y: item.pdfY - 1,
+          width: item.pdfWidth + 1.5,
+          height: item.pdfHeight + 2,
+          color: item.bgColor || { r: 255, g: 255, b: 255 },
         },
         textPos: {
           x: item.pdfX,
@@ -327,6 +363,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
           fontSize,
           color: fontColor,
           isBold,
+          isItalic,
           fontFamily,
         },
       });
@@ -359,10 +396,11 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
 
       filteredWhiteouts.push({
         id: `whiteout-${item.id}`,
-        x: item.pdfX - 1,
-        y: item.pdfY - 2,
-        width: item.pdfWidth + 3,
-        height: item.pdfHeight + 4,
+        x: item.pdfX - 0.5,
+        y: item.pdfY - 1,
+        width: item.pdfWidth + 1.5,
+        height: item.pdfHeight + 2,
+        color: item.bgColor || { r: 255, g: 255, b: 255 },
       });
 
       return {
@@ -432,12 +470,13 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
           newText: scanned.text,
           offsetX: deltaX,
           offsetY: deltaY,
-          maskPadding: 2,
+          maskPadding: 0.5,
           whiteout: {
-            x: scanned.pdfX - 1,
-            y: scanned.pdfY - 2,
-            width: scanned.pdfWidth + 3,
-            height: scanned.pdfHeight + 4,
+            x: scanned.pdfX - 0.5,
+            y: scanned.pdfY - 1,
+            width: scanned.pdfWidth + 1.5,
+            height: scanned.pdfHeight + 2,
+            color: scanned.bgColor || { r: 255, g: 255, b: 255 },
           },
           textPos: {
             x: scanned.pdfX,
@@ -445,6 +484,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
             fontSize,
             color: fontColor,
             isBold,
+            isItalic,
             fontFamily,
           },
         };
@@ -611,12 +651,13 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
             newText: inlineEditText,
             offsetX: existingMod?.offsetX || 0,
             offsetY: existingMod?.offsetY || 0,
-            maskPadding: existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 2,
+            maskPadding: existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 0.5,
             whiteout: {
-              x: activeItem.pdfX - 1,
-              y: activeItem.pdfY - 3,
-              width: activeItem.pdfWidth + 4,
-              height: activeItem.pdfHeight + 6,
+              x: activeItem.pdfX - 0.5,
+              y: activeItem.pdfY - 1,
+              width: activeItem.pdfWidth + 1.5,
+              height: activeItem.pdfHeight + 2,
+              color: activeItem.bgColor || { r: 255, g: 255, b: 255 },
             },
             textPos: {
               x: activeItem.pdfX,
@@ -624,6 +665,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
               fontSize,
               color: fontColor,
               isBold,
+              isItalic,
               fontFamily,
             },
           });
@@ -858,7 +900,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    const next = Math.max(6, fontSize - 1);
+                    const next = Math.max(5, Number((fontSize - 0.5).toFixed(2)));
                     setFontSize(next);
                     updateSelectedItem({ fontSize: next });
                   }}
@@ -866,13 +908,13 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                 >
                   -
                 </Button>
-                <span className="text-xs font-bold w-6 text-center">{fontSize}</span>
+                <span className="text-xs font-bold min-w-[2.2rem] text-center">{fontSize}</span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    const next = Math.min(48, fontSize + 1);
+                    const next = Math.min(48, Number((fontSize + 0.5).toFixed(2)));
                     setFontSize(next);
                     updateSelectedItem({ fontSize: next });
                   }}
@@ -1099,6 +1141,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
               const widthPct = (w.width / pageDimensions.width) * 100;
               const heightPct = (w.height / pageDimensions.height) * 100;
 
+              const wc = w.color || { r: 255, g: 255, b: 255 };
               return (
                 <div
                   key={w.id}
@@ -1107,8 +1150,9 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                     top: `${topPct}%`,
                     width: `${widthPct}%`,
                     height: `${heightPct}%`,
+                    backgroundColor: `rgb(${wc.r}, ${wc.g}, ${wc.b})`,
                   }}
-                  className="absolute bg-white z-10 pointer-events-none"
+                  className="absolute z-10 pointer-events-none"
                   title="Erased / Whiteout"
                 />
               );
@@ -1145,13 +1189,17 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                     height: `${item.heightPercent}%`,
                     transform: combinedTransform,
                     transformOrigin: isRotated ? 'left bottom' : undefined,
-                    padding: mod ? `0px ${Math.max(1, pad)}px` : undefined,
+                    padding: 0,
+                    backgroundColor: mod
+                      ? `rgb(${(mod.whiteout.color || item.bgColor || { r: 255, g: 255, b: 255 }).r}, ${(mod.whiteout.color || item.bgColor || { r: 255, g: 255, b: 255 }).g}, ${(mod.whiteout.color || item.bgColor || { r: 255, g: 255, b: 255 }).b})`
+                      : undefined,
                     fontSize: `${(mod ? mod.textPos.fontSize : item.fontSize) * effectiveScale}px`,
                     lineHeight: 1.05,
                     color: mod
                       ? `rgb(${mod.textPos.color.r}, ${mod.textPos.color.g}, ${mod.textPos.color.b})`
                       : 'transparent',
                     fontWeight: (mod ? mod.textPos.isBold : item.isBold) ? 'bold' : 'normal',
+                    fontStyle: (mod ? mod.textPos.isItalic : item.isItalic) ? 'italic' : 'normal',
                     fontFamily: (mod ? mod.textPos.fontFamily : item.fontFamily) === 'Times'
                       ? 'Times New Roman, serif'
                       : (mod ? mod.textPos.fontFamily : item.fontFamily) === 'Courier'
@@ -1159,14 +1207,14 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                       : 'Helvetica, Arial, sans-serif',
                   }}
                   className={cn(
-                    'absolute whitespace-nowrap select-none cursor-pointer rounded-xs transition-colors flex items-center',
+                    'absolute whitespace-nowrap select-none cursor-pointer flex items-center transition-colors',
                     mod
-                      ? 'bg-white shadow-xs ring-1 ring-primary/50 font-semibold z-20'
+                      ? 'z-20 hover:ring-1 hover:ring-primary/35'
                       : cn(
                           'bg-transparent text-transparent hover:bg-primary/10 hover:ring-1 hover:ring-primary/40',
                           isRotated ? 'z-[5]' : 'z-10'
                         ),
-                    isSelected && 'ring-2 ring-primary z-30 bg-white/95 text-foreground',
+                    isSelected && 'ring-2 ring-primary z-30 rounded-xs',
                     activeTool === 'whiteout' && 'hover:bg-red-500/20 hover:ring-red-500'
                   )}
                   title={mod ? `Modified: "${displayText}"` : `Click to edit: "${item.text}"`}
