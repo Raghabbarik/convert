@@ -7,7 +7,9 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import androidx.core.content.FileProvider;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -361,6 +363,98 @@ public class MainActivity extends BridgeActivity {
                         Toast.makeText(MainActivity.this, "Download error: " + e.getMessage(), Toast.LENGTH_SHORT)
                                 .show();
                     });
+                }
+            }).start();
+        }
+
+        private File writeTempFileForIntent(String base64Data, String filename) throws Exception {
+            byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            File shareDir = new File(getCacheDir(), "shared_files");
+            if (!shareDir.exists()) {
+                shareDir.mkdirs();
+            } else {
+                File[] oldFiles = shareDir.listFiles();
+                if (oldFiles != null) {
+                    long cutoff = System.currentTimeMillis() - 10 * 60 * 1000L;
+                    for (File old : oldFiles) {
+                        if (old.lastModified() < cutoff) {
+                            old.delete();
+                        }
+                    }
+                }
+            }
+            String safeName = (filename != null && !filename.isEmpty())
+                    ? filename.replaceAll("[^a-zA-Z0-9._-]", "_")
+                    : ("document_" + System.currentTimeMillis() + ".pdf");
+            File destFile = new File(shareDir, safeName);
+            try (FileOutputStream fos = new FileOutputStream(destFile)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            return destFile;
+        }
+
+        @JavascriptInterface
+        public void shareBase64(final String base64Data, final String filename, final String mimeType) {
+            new Thread(() -> {
+                try {
+                    String cleanMime = (mimeType != null && !mimeType.isEmpty() && !mimeType.equals("undefined")
+                            && !mimeType.equals("application/octet-stream"))
+                            ? mimeType
+                            : "application/pdf";
+                    String cleanFilename = (filename != null && !filename.isEmpty()) ? filename : "document.pdf";
+                    File destFile = writeTempFileForIntent(base64Data, cleanFilename);
+                    Uri contentUri = FileProvider.getUriForFile(
+                            MainActivity.this,
+                            getPackageName() + ".fileprovider",
+                            destFile);
+
+                    Intent shareIntent = new Intent(Intent.ACTION_SEND);
+                    shareIntent.setType(cleanMime);
+                    shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+                    shareIntent.putExtra(Intent.EXTRA_SUBJECT, cleanFilename);
+                    shareIntent.putExtra(Intent.EXTRA_TEXT, "Shared from SmoothConvert: " + cleanFilename);
+                    shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+                    Intent chooser = Intent.createChooser(shareIntent, "Share " + cleanFilename);
+                    runOnUiThread(() -> startActivity(chooser));
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "Share error: " + e.getMessage(),
+                            Toast.LENGTH_SHORT).show());
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void openBase64(final String base64Data, final String filename, final String mimeType) {
+            new Thread(() -> {
+                try {
+                    String cleanMime = (mimeType != null && !mimeType.isEmpty() && !mimeType.equals("undefined")
+                            && !mimeType.equals("application/octet-stream"))
+                            ? mimeType
+                            : "application/pdf";
+                    String cleanFilename = (filename != null && !filename.isEmpty()) ? filename : "document.pdf";
+                    File destFile = writeTempFileForIntent(base64Data, cleanFilename);
+                    Uri contentUri = FileProvider.getUriForFile(
+                            MainActivity.this,
+                            getPackageName() + ".fileprovider",
+                            destFile);
+
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                    viewIntent.setDataAndType(contentUri, cleanMime);
+                    viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+                    Intent chooser = Intent.createChooser(viewIntent, "Open " + cleanFilename);
+                    runOnUiThread(() -> startActivity(chooser));
+                } catch (Exception e) {
+                    e.printStackTrace();
+                    runOnUiThread(() -> Toast.makeText(
+                            MainActivity.this,
+                            "No app found to open " + filename,
+                            Toast.LENGTH_SHORT).show());
                 }
             }).start();
         }

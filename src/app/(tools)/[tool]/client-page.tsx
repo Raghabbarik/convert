@@ -60,7 +60,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { generateVerifiableCertificatePdf } from '@/lib/certificate-generator';
-import { downloadFile } from '@/lib/download-manager';
+import { downloadFile, shareFile, openConvertedFile } from '@/lib/download-manager';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -1015,29 +1015,12 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     });
   };
 
-  // Web Share API (Phone "Save to Files" / Share sheet)
+  // Instant Share (Native Android Share Sheet + Mobile/Desktop Web Share API)
   const handleShareToDevice = async (downloadUrl: string, filename: string) => {
-    try {
-      const res = await fetch(downloadUrl);
-      const blob = await res.blob();
-      const ext = filename.split('.').pop()?.toLowerCase() || 'pdf';
-      const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
-
-      if (typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: filename,
-          text: `Converted with SmoothConvert: ${filename}`,
-        });
-        toast({ title: 'Shared successfully!' });
-      } else {
-        triggerDownload(downloadUrl, filename);
-      }
-    } catch (err: any) {
-      if (err.name !== 'AbortError') {
-        triggerDownload(downloadUrl, filename);
-      }
-    }
+    if (!downloadUrl) return;
+    await shareFile(downloadUrl, filename, ({ title, description }) => {
+      toast({ title, description });
+    });
   };
 
   // MAIN CONVERSION HANDLER
@@ -5167,16 +5150,16 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <span>Save / Share to Phone</span>
               </Button>
 
-              {/* OPEN IN BROWSER */}
+              {/* OPEN IN BROWSER / VIEWER */}
               <Button
                 type="button"
                 size="lg"
                 variant="outline"
-                onClick={() => window.open(downloadFileUrl, '_blank')}
+                onClick={() => openConvertedFile(downloadFileUrl, downloadFileName)}
                 className="w-full gap-2 h-11 font-semibold text-xs rounded-2xl min-h-[44px]"
               >
                 <ExternalLink className="w-4 h-4" />
-                <span>Open in Browser</span>
+                <span>Open in Viewer / Browser</span>
               </Button>
 
               {/* IF CERTIFICATE: VERIFY LINK */}
@@ -5497,17 +5480,17 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <span>Save / Share to Phone</span>
             </Button>
 
-            {/* Open in Browser / Preview in New Tab */}
+            {/* Open in Browser / Native Viewer */}
             <Button
               type="button"
               size="lg"
               variant="outline"
-              onClick={() => window.open(result?.directDownloadUrl || result?.url, '_blank')}
+              onClick={() => openConvertedFile(result?.directDownloadUrl || result?.url || '', result?.directDownloadName || result?.name || 'converted-file')}
               className="w-full sm:w-auto font-semibold gap-2 min-h-[48px]"
-              title="Open document in a new tab"
+              title="Open document in native viewer or new tab"
             >
               <ExternalLink className="w-4 h-4 shrink-0" />
-              <span>Open in Browser</span>
+              <span>Open in Viewer / Browser</span>
             </Button>
 
             {/* Optional ZIP Download Button only for explicit ZIP tools */}

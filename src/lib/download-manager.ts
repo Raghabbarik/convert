@@ -1,3 +1,40 @@
+const MIME_BY_EXT: Record<string, string> = {
+  pdf: 'application/pdf',
+  zip: 'application/zip',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
+
+export function inferMimeType(filename: string, fallbackType?: string): string {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  if (ext && MIME_BY_EXT[ext]) return MIME_BY_EXT[ext];
+  if (fallbackType && fallbackType !== 'application/octet-stream') return fallbackType;
+  return 'application/pdf';
+}
+
+async function fetchUrlToBase64(url: string): Promise<{ base64: string; blob: Blob }> {
+  const res = await fetch(url);
+  const blob = await res.blob();
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result as string;
+      resolve(result.includes(',') ? result.split(',')[1] : result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+  return { base64, blob };
+}
+
 /**
  * Universal client-side downloader supporting:
  * 1. Native Android APK via AndroidDownloader bridge (saves directly into /storage/emulated/0/Download/)
@@ -15,20 +52,8 @@ export async function downloadFile(
   const androidDownloader = typeof window !== 'undefined' ? (window as any).AndroidDownloader : null;
   if (androidDownloader && typeof androidDownloader.downloadBase64 === 'function') {
     try {
-      const res = await fetch(downloadUrl);
-      const blob = await res.blob();
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const result = reader.result as string;
-          const base64Data = result.includes(',') ? result.split(',')[1] : result;
-          resolve(base64Data);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-
-      androidDownloader.downloadBase64(base64, filename, blob.type || 'application/octet-stream');
+      const { base64, blob } = await fetchUrlToBase64(downloadUrl);
+      androidDownloader.downloadBase64(base64, filename, inferMimeType(filename, blob.type));
       if (onNotify) {
         onNotify({
           title: '📥 Saved to Downloads Folder',
@@ -143,4 +168,94 @@ export async function downloadFile(
     document.body.removeChild(a);
   }, 200);
   return true;
+}
+
+/**
+ * Instant Share helper supporting:
+ * 1. Native Android APK share sheet via AndroidDownloader.shareBase64 + FileProvider
+ * 2. Web Share API (files + inferred exact MIME type so Chrome/Safari accept PDF/JPG/ZIP)
+ * 3. Clean download fallback on desktop browsers that restrict file sharing
+ */
+export async function shareFile(
+  downloadUrl: string,
+  filename: string,
+  onNotify?: (msg: { title: string; description?: string }) => void
+): Promise<boolean> {
+  if (!downloadUrl) return false;
+
+  // 1. Native Android APK Share Sheet
+  const androidDownloader = typeof window !== 'undefined' ? (window as any).AndroidDownloader : null;
+  if (androidDownloader && typeof androidDownloader.shareBase64 === 'function') {
+    try {
+      const { base64, blob } = await fetchUrlToBase64(downloadUrl);
+      androidDownloader.shareBase64(base64, filename, inferMimeType(filename, blob.type));
+      return true;
+    } catch (e) {
+      console.warn('Native Android share bridge failed, falling back:', e);
+    }
+  }
+
+  // 2. Web Share API with explicit MIME type
+  try {
+    const res = await fetch(downloadUrl);
+    const rawBlob = await res.blob();
+    const mimeType = inferMimeType(filename, rawBlob.type);
+    const typedBlob = rawBlob.type === mimeType ? rawBlob : new Blob([rawBlob], { type: mimeType });
+    const file = new File([typedBlob], filename, { type: mimeType });
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      const canShareFiles =
+        typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] });
+      if (canShareFiles) {
+        await navigator.share({
+          files: [file],
+          title: filename,
+          text: `Shared via SmoothConvert: ${filename}`,
+        });
+        onNotify?.({ title: 'Shared successfully!' });
+        return true;
+      }
+
+      if (/^https?:\/\//i.test(downloadUrl)) {
+        await navigator.share({
+          title: filename,
+          text: `Converted with SmoothConvert: ${filename}`,
+          url: downloadUrl,
+        });
+        onNotify?.({ title: 'Link shared successfully!' });
+        return true;
+      }
+    }
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return false;
+    }
+    console.warn('Web Share API failed or unsupported, saving locally:', err);
+  }
+
+  // 3. Fallback when browser blocks/lacks file sharing (e.g. desktop Firefox / non-HTTPS)
+  await downloadFile(downloadUrl, filename);
+  onNotify?.({
+    title: 'Saved to Device',
+    description: 'File downloaded! Direct app share sheet is supported on Android/iOS or compatible browsers.',
+  });
+  return true;
+}
+
+/**
+ * Open converted file in native Android viewer or new browser tab
+ */
+export async function openConvertedFile(downloadUrl: string, filename: string): Promise<void> {
+  if (!downloadUrl) return;
+  const androidDownloader = typeof window !== 'undefined' ? (window as any).AndroidDownloader : null;
+  if (androidDownloader && typeof androidDownloader.openBase64 === 'function') {
+    try {
+      const { base64, blob } = await fetchUrlToBase64(downloadUrl);
+      androidDownloader.openBase64(base64, filename, inferMimeType(filename, blob.type));
+      return;
+    } catch (e) {
+      console.warn('Native Android open bridge failed:', e);
+    }
+  }
+  window.open(downloadUrl, '_blank', 'noopener,noreferrer');
 }
