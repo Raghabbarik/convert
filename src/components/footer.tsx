@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ExternalLink } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
 
 export function Footer() {
@@ -21,6 +22,31 @@ export function Footer() {
             <p className="text-xs text-muted-foreground leading-relaxed">
               Your free, private, and all-in-one in-browser file studio. Rebuild, convert, organize, and compress PDFs and images with zero server uploads.
             </p>
+
+            {/* Official Website QR Code & Direct Link */}
+            <div className="inline-flex items-center gap-3 p-2.5 rounded-xl border border-border/70 bg-card/80 shadow-xs">
+              <div className="w-16 h-16 rounded-lg bg-white p-1 border border-border/50 shrink-0">
+                <img
+                  src="/smoothconvert-qr.png"
+                  alt="SmoothConvert Website QR Code"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <p className="text-[11px] font-semibold text-foreground leading-tight">
+                  Scan QR or Visit Website
+                </p>
+                <a
+                  href="https://smoothconvert.vercel.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline break-all"
+                >
+                  <span>https://smoothconvert.vercel.app</span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+              </div>
+            </div>
           </div>
 
           {/* 4 Tool Sections: Shown in 2 columns on phone, 4 columns on tablet & desktop */}
