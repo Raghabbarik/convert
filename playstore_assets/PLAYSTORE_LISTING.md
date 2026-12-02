@@ -8,8 +8,8 @@ This kit contains all the assets, signing keys, app bundle (`.aab`), APK (`.apk`
 
 | Asset Name | Location / Filename | Dimensions / Format | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Android App Bundle** | [`SmoothConvert.aab`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/SmoothConvert.aab) | `.aab` (Signed Release, 8.1 MB) | **Mandatory bundle to upload in Google Play Console (Release)** |
-| **Direct Install APK** | [`SmoothConvert.apk`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/SmoothConvert.apk) | `.apk` (Signed Release, 8.9 MB) | For direct testing on any Android phone |
+| **Android App Bundle** | [`SmoothConvert.aab`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/SmoothConvert.aab) | `.aab` (Signed Release, 15.9 MB, `v1.0.17` / code `18`) | **Mandatory bundle to upload in Google Play Console (Release)** |
+| **Direct Install APK** | [`SmoothConvert.apk`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/SmoothConvert.apk) | `.apk` (Signed Release, 19.68 MB, `v1.0.17` / code `18`) | For direct testing on any Android phone |
 | **App Icon** | [`playstore_icon_512.png`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/playstore_icon_512.png) | `512 x 512 px` (32-bit RGB PNG, no alpha) | High-res store icon |
 | **Feature Graphic** | [`playstore_feature_graphic_1024x500.png`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/playstore_feature_graphic_1024x500.png) | `1024 x 500 px` (RGB PNG) | Mandatory top banner in Play Store |
 | **Phone Screenshot 1** | [`screenshot_1_home.png`](file:///c:/Users/rragh/Downloads/convert-main/convert-main/playstore_assets/screenshot_1_home.png) | `1080 x 2400 px` | Store screenshot (Light Mode / Studio) |
@@ -130,12 +130,12 @@ When completing the setup checklists in Google Play Console, use these exact ans
    - In left menu, click **Production** (under *Release*).
    - Click **Create new release**.
    - Under *App bundles*, click **Upload** and select `playstore_assets/SmoothConvert.aab`.
-   - Release name: `1.0.0 (1)`
+   - Release name: `1.0.17 (18)`
    - Release notes:
      ```text
-     Initial release of SmoothConvert — All-in-One Offline PDF & File Studio.
-     • Fast, 100% private in-browser document processing.
-     • Merge, split, compress, edit, convert, and scan PDFs.
-     • Beautiful Light & Dark mode support.
+     Production release of SmoothConvert — All-in-One PDF & File Studio.
+     • 36+ fast, private in-browser PDF, image, and utility tools.
+     • Distinct colorful vector tool logos across Light & Dark mode.
+     • Instant Share, native Android Downloads, external Chrome links for hosted URLs, and short URL QR sharing.
      ```
    - Click **Next** -> **Review release** -> **Start rollout to Production**!
