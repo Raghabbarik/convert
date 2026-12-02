@@ -149,7 +149,7 @@ export function MobileNav() {
                 className="relative flex flex-col items-center justify-end w-full h-full pb-1.5 select-none group"
               >
                 {/* Floating Raised Action Button with cutout ring and perfectly centered camera logo */}
-                <div className="w-12 h-12 -mt-6 mb-1 rounded-full bg-gradient-to-tr from-primary via-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-lg shadow-primary/40 ring-4 ring-background transition-transform active:scale-90 duration-100 shrink-0">
+                <div className="w-12 h-12 -mt-6 mb-1 rounded-full bg-primary text-white flex items-center justify-center shadow-lg shadow-primary/35 ring-4 ring-background transition-transform active:scale-90 duration-100 shrink-0">
                   <Camera className="w-6 h-6 text-white stroke-[2.2]" />
                 </div>
                 <span

@@ -158,12 +158,12 @@ export function HomeClient() {
 
       <main className="min-h-screen">
         {/* HERO SECTION */}
-        <section className="relative overflow-hidden pt-8 pb-6 md:pt-14 md:pb-8 border-b border-border/40 bg-gradient-to-b from-background via-muted/20 to-background">
+        <section className="relative overflow-hidden pt-8 pb-6 md:pt-14 md:pb-8 border-b border-border/50 bg-background">
           <div className="container mx-auto px-4 md:px-6 max-w-5xl text-center space-y-4 sm:space-y-6">
             {/* Main Headline */}
             <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight font-headline text-foreground leading-[1.15]">
               <BrandWordmark /> — All-in-One{' '}
-              <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary via-indigo-500 to-purple-600">
+              <span className="text-primary">
                 File Studio
               </span>
             </h1>
@@ -306,7 +306,7 @@ export function HomeClient() {
                   selectedCategory === cat.id && 'shadow-sm'
                 )}
               >
-                {cat.id === 'Popular' && <Star className="w-3.5 h-3.5 mr-1 fill-amber-400 text-amber-400" />}
+                {cat.id === 'Popular' && <Star className="w-3.5 h-3.5 mr-1 fill-primary text-primary" />}
                 {cat.label}
               </Button>
             ))}
@@ -324,18 +324,15 @@ export function HomeClient() {
                     <Card className="h-full border-border/60 hover:border-primary/50 hover:shadow-lg transition-all duration-300 flex flex-col bg-card hover:-translate-y-1">
                       <CardContent className="p-3 sm:p-5 flex flex-col flex-grow justify-between">
                         <div>
-                          {/* Top Card Bar with Icon and Badges */}
+                          {/* Top Card Bar with Brand Logo Color Icon and Monochrome Badges */}
                           <div className="flex items-start justify-between mb-2.5 sm:mb-4">
-                            <div
-                              className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-sm shrink-0"
-                              style={{ backgroundColor: tool.color }}
-                            >
+                            <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl bg-primary text-white flex items-center justify-center transition-transform duration-300 group-hover:scale-110 shadow-sm shrink-0">
                               <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                             </div>
 
                             <div className="flex items-center gap-1">
                               {isPopular && (
-                                <Badge variant="secondary" className="text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 font-medium">
+                                <Badge variant="secondary" className="text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 bg-primary/10 text-primary border border-primary/20 font-medium">
                                   Popular
                                 </Badge>
                               )}
@@ -405,7 +402,7 @@ export function HomeClient() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6">
               <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
                 <div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-green-500/10 text-green-600 dark:text-green-400 flex items-center justify-center mb-3 sm:mb-4">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3 sm:mb-4">
                     <Shield className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">100% Privacy Guaranteed</h3>
@@ -417,7 +414,7 @@ export function HomeClient() {
 
               <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
                 <div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3 sm:mb-4">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-foreground/10 text-foreground flex items-center justify-center mb-3 sm:mb-4">
                     <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">Blazing Fast Execution</h3>
@@ -429,7 +426,7 @@ export function HomeClient() {
 
               <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
                 <div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-3 sm:mb-4">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-3 sm:mb-4">
                     <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">Works on Any Device</h3>
@@ -441,7 +438,7 @@ export function HomeClient() {
 
               <Card className="border-border/60 bg-card p-4 sm:p-6 rounded-2xl shadow-sm flex flex-col justify-between">
                 <div>
-                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3 sm:mb-4">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-foreground/10 text-foreground flex items-center justify-center mb-3 sm:mb-4">
                     <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                   <h3 className="font-bold text-xs sm:text-base mb-1.5 sm:mb-2 text-foreground">100% Free & Unlimited</h3>

@@ -87,11 +87,11 @@ export function BrandSplash() {
               </p>
             </div>
 
-            {/* Smooth fill progress bar + subtle indeterminate sheen */}
+            {/* Smooth fill progress bar matching logo color */}
             <div className="w-40 h-1.5 rounded-full bg-muted overflow-hidden mt-1 relative">
               <div
                 style={{ width: `${progress}%` }}
-                className="h-full rounded-full bg-gradient-to-r from-primary via-indigo-500 to-purple-500 transition-all duration-500 ease-out"
+                className="h-full rounded-full bg-primary transition-all duration-500 ease-out"
               />
             </div>
           </div>

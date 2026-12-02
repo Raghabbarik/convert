@@ -13,9 +13,7 @@ export function BrandWordmark({ className }: BrandWordmarkProps) {
   return (
     <span className={cn('font-logo font-bold tracking-tight', className)}>
       <span className="text-foreground">Smooth</span>
-      <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary via-indigo-500 to-purple-600">
-        Convert
-      </span>
+      <span className="text-primary">Convert</span>
     </span>
   );
 }

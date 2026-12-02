@@ -98,7 +98,7 @@ export default function AboutPage() {
         </div>
 
         {/* CTA */}
-        <div className="p-8 rounded-2xl bg-gradient-to-r from-primary/10 via-indigo-500/10 to-purple-500/10 border border-primary/20 text-center space-y-4">
+        <div className="p-8 rounded-2xl bg-primary/5 border border-primary/20 text-center space-y-4">
           <h2 className="text-xl sm:text-2xl font-bold font-headline text-foreground">
             Ready to convert documents privately?
           </h2>
