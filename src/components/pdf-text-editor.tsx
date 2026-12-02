@@ -91,6 +91,86 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
   const [fontFamily, setFontFamily] = useState<'Helvetica' | 'Times' | 'Courier'>('Helvetica');
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(640);
+
+  // Track container width so PDF fits phone & tablet viewports without flex squeezing
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const availableWidth = Math.max(260, containerWidth - 24);
+  const baseFitScale = pageDimensions.width > 0 ? Math.min(1.4, availableWidth / pageDimensions.width) : 1.0;
+  const effectiveScale = baseFitScale * zoom;
+
+  // Helper to update style or text on the currently selected item live
+  const updateSelectedItem = (updates: {
+    text?: string;
+    fontSize?: number;
+    color?: { r: number; g: number; b: number };
+    isBold?: boolean;
+  }) => {
+    if (!selectedItemId) return;
+    const nextFontSize = updates.fontSize ?? fontSize;
+    const nextColor = updates.color ?? fontColor;
+    const nextBold = updates.isBold ?? isBold;
+
+    if (selectedItemId.startsWith('custom-')) {
+      updateCustomAnnotation(selectedItemId, updates);
+      return;
+    }
+
+    const scanned = scannedItems.find((s) => s.id === selectedItemId);
+    if (!scanned) return;
+
+    setAllPageEdits((prev) => {
+      const page = prev[currentPage] || {
+        pageNumber: currentPage,
+        modifiedItems: [],
+        whiteouts: [],
+        customAnnotations: [],
+      };
+      const existingMod = page.modifiedItems.find((m) => m.id === scanned.id);
+      const nextText = updates.text !== undefined ? updates.text : existingMod?.newText ?? scanned.text;
+      const filteredMods = page.modifiedItems.filter((m) => m.id !== scanned.id);
+      filteredMods.push({
+        id: scanned.id,
+        originalText: scanned.text,
+        newText: nextText,
+        offsetX: existingMod?.offsetX || 0,
+        offsetY: existingMod?.offsetY || 0,
+        maskPadding: existingMod?.maskPadding !== undefined ? existingMod.maskPadding : 2,
+        whiteout: existingMod?.whiteout || {
+          x: scanned.pdfX - 1,
+          y: scanned.pdfY - 3,
+          width: scanned.pdfWidth + 4,
+          height: scanned.pdfHeight + 6,
+        },
+        textPos: {
+          x: scanned.pdfX,
+          y: scanned.pdfY,
+          fontSize: nextFontSize,
+          color: nextColor,
+          isBold: nextBold,
+          fontFamily,
+        },
+      });
+      return {
+        ...prev,
+        [currentPage]: {
+          ...page,
+          modifiedItems: filteredMods,
+        },
+      };
+    });
+  };
 
   // Current page edit state helper
   const currentPageState = allPageEdits[currentPage] || {
@@ -119,7 +199,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
         const data = await file.arrayBuffer();
         const loadingTask = pdfjs.getDocument({
           data,
-          cMapUrl: 'https://unpkg.com/pdfjs-dist@4.5.136/cmaps/',
+          cMapUrl: '/pdfjs/cmaps/',
           cMapPacked: true,
         });
         const pdfDoc = await loadingTask.promise;
@@ -729,13 +809,46 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
 
       {/* 2. FORMATTING TOOLBAR (When a text element is selected) */}
       {selectedItemId && (
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-primary/5 border border-primary/20 animate-in fade-in slide-in-from-top-1 duration-150">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-bold text-primary flex items-center gap-1.5">
+        <div className="flex flex-col gap-2.5 p-3 rounded-xl bg-primary/5 border border-primary/20 animate-in fade-in slide-in-from-top-1 duration-150">
+          {/* Quick Text Editor Bar (easy typing on mobile without zooming tiny PDF text) */}
+          <div className="flex items-center gap-2">
+            <Label className="text-[11px] font-bold text-primary shrink-0 flex items-center gap-1">
               <SquarePen className="w-3.5 h-3.5" />
-              <span>Format Text:</span>
-            </span>
+              <span>Edit Text:</span>
+            </Label>
+            <Input
+              type="text"
+              value={inlineEditText}
+              onChange={(e) => {
+                const val = e.target.value;
+                setInlineEditText(val);
+                updateSelectedItem({ text: val });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  updateSelectedItem({ text: inlineEditText });
+                  setEditingItemId(null);
+                }
+              }}
+              placeholder="Type replacement text..."
+              className="h-8 text-xs bg-background flex-1"
+            />
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                updateSelectedItem({ text: inlineEditText });
+                setEditingItemId(null);
+              }}
+              className="h-8 px-2.5 text-xs bg-primary text-white shrink-0"
+            >
+              <Check className="w-3.5 h-3.5 mr-1" />
+              Apply
+            </Button>
+          </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-3">
             {/* Font Size */}
             <div className="flex items-center gap-1.5">
               <Label className="text-[11px] text-muted-foreground">Size</Label>
@@ -744,7 +857,11 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setFontSize((s) => Math.max(8, s - 1))}
+                  onClick={() => {
+                    const next = Math.max(6, fontSize - 1);
+                    setFontSize(next);
+                    updateSelectedItem({ fontSize: next });
+                  }}
                   className="h-7 w-7 p-0 text-xs rounded-lg"
                 >
                   -
@@ -754,7 +871,11 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setFontSize((s) => Math.min(48, s + 1))}
+                  onClick={() => {
+                    const next = Math.min(48, fontSize + 1);
+                    setFontSize(next);
+                    updateSelectedItem({ fontSize: next });
+                  }}
                   className="h-7 w-7 p-0 text-xs rounded-lg"
                 >
                   +
@@ -767,7 +888,11 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
               type="button"
               variant={isBold ? 'default' : 'outline'}
               size="sm"
-              onClick={() => setIsBold(!isBold)}
+              onClick={() => {
+                const next = !isBold;
+                setIsBold(next);
+                updateSelectedItem({ isBold: next });
+              }}
               className="h-7 w-7 p-0 rounded-lg text-xs"
               title="Toggle Bold"
             >
@@ -782,7 +907,10 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                   <button
                     key={cp.name}
                     type="button"
-                    onClick={() => setFontColor(cp.rgb)}
+                    onClick={() => {
+                      setFontColor(cp.rgb);
+                      updateSelectedItem({ color: cp.rgb });
+                    }}
                     style={{ backgroundColor: cp.hex }}
                     className={cn(
                       'w-5 h-5 rounded-full border transition-transform hover:scale-110',
@@ -908,6 +1036,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
             )}
           </div>
         </div>
+        </div>
       )}
 
       {/* 3. STATUS & SCAN INFO BANNER */}
@@ -936,7 +1065,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
       {/* 4. INTERACTIVE CANVAS & TEXT LAYER STAGE */}
       <div
         ref={containerRef}
-        className="relative w-full overflow-auto rounded-2xl border-2 border-border/80 bg-zinc-100 dark:bg-zinc-900/60 p-4 sm:p-6 min-h-[500px] flex items-center justify-center select-none shadow-inner"
+        className="relative w-full overflow-auto rounded-2xl border-2 border-border/80 bg-zinc-100 dark:bg-zinc-900/60 p-3 sm:p-5 min-h-[380px] select-none shadow-inner"
       >
         {isLoadingPage ? (
           <div className="flex flex-col items-center justify-center p-12 text-muted-foreground gap-3">
@@ -947,11 +1076,11 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
           <div
             onClick={handleCanvasClick}
             style={{
-              width: `${pageDimensions.width * zoom}px`,
-              height: `${pageDimensions.height * zoom}px`,
+              width: `${pageDimensions.width * effectiveScale}px`,
+              height: `${pageDimensions.height * effectiveScale}px`,
               cursor: activeTool === 'add' ? 'crosshair' : activeTool === 'whiteout' ? 'not-allowed' : 'default',
             }}
-            className="relative mx-auto bg-white shadow-2xl rounded-sm transition-all duration-75 overflow-hidden"
+            className="relative mx-auto shrink-0 bg-white shadow-2xl rounded-sm transition-all duration-75 overflow-hidden"
           >
             {/* Background PDF page render */}
             {pageCanvasUrl && (
@@ -994,9 +1123,13 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
               const isEditing = editingItemId === item.id;
               const isSelected = selectedItemId === item.id;
               const displayText = mod ? mod.newText : item.text;
-              const offX = (mod?.offsetX || 0) * zoom;
-              const offY = (mod?.offsetY || 0) * zoom;
-              const pad = mod?.maskPadding !== undefined ? mod.maskPadding : 2;
+              const offX = (mod?.offsetX || 0) * effectiveScale;
+              const offY = (mod?.offsetY || 0) * effectiveScale;
+              const pad = mod?.maskPadding !== undefined ? mod.maskPadding : 1;
+              const isRotated = Math.abs(item.angleDeg || 0) > 5;
+              const rotTransform = isRotated ? ` rotate(${-(item.angleDeg || 0)}deg)` : '';
+              const translateTransform = mod && (offX !== 0 || offY !== 0) ? `translate(${offX}px, ${-offY}px)` : '';
+              const combinedTransform = `${translateTransform}${rotTransform}`.trim() || undefined;
 
               return (
                 <div
@@ -1009,10 +1142,12 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                     left: `${item.leftPercent}%`,
                     top: `${item.topPercent}%`,
                     minWidth: `${item.widthPercent}%`,
-                    minHeight: `${item.heightPercent}%`,
-                    transform: mod && (offX !== 0 || offY !== 0) ? `translate(${offX}px, ${-offY}px)` : undefined,
-                    padding: mod ? `${pad}px ${pad + 1}px` : undefined,
-                    fontSize: `${(mod ? mod.textPos.fontSize : item.fontSize) * zoom}px`,
+                    height: `${item.heightPercent}%`,
+                    transform: combinedTransform,
+                    transformOrigin: isRotated ? 'left bottom' : undefined,
+                    padding: mod ? `0px ${Math.max(1, pad)}px` : undefined,
+                    fontSize: `${(mod ? mod.textPos.fontSize : item.fontSize) * effectiveScale}px`,
+                    lineHeight: 1.05,
                     color: mod
                       ? `rgb(${mod.textPos.color.r}, ${mod.textPos.color.g}, ${mod.textPos.color.b})`
                       : 'transparent',
@@ -1024,11 +1159,14 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                       : 'Helvetica, Arial, sans-serif',
                   }}
                   className={cn(
-                    'absolute leading-tight select-none cursor-pointer rounded-xs px-0.5 transition-all',
+                    'absolute whitespace-nowrap select-none cursor-pointer rounded-xs transition-colors flex items-center',
                     mod
-                      ? 'bg-white z-20 shadow-xs ring-1 ring-primary/40 font-semibold'
-                      : 'bg-transparent text-transparent hover:bg-primary/10 hover:ring-1 hover:ring-primary/40 z-10',
-                    isSelected && 'ring-2 ring-primary ring-offset-1 z-25 bg-white text-foreground',
+                      ? 'bg-white shadow-xs ring-1 ring-primary/50 font-semibold z-20'
+                      : cn(
+                          'bg-transparent text-transparent hover:bg-primary/10 hover:ring-1 hover:ring-primary/40',
+                          isRotated ? 'z-[5]' : 'z-10'
+                        ),
+                    isSelected && 'ring-2 ring-primary z-30 bg-white/95 text-foreground',
                     activeTool === 'whiteout' && 'hover:bg-red-500/20 hover:ring-red-500'
                   )}
                   title={mod ? `Modified: "${displayText}"` : `Click to edit: "${item.text}"`}
@@ -1039,7 +1177,10 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                         type="text"
                         autoFocus
                         value={inlineEditText}
-                        onChange={(e) => setInlineEditText(e.target.value)}
+                        onChange={(e) => {
+                          setInlineEditText(e.target.value);
+                          updateSelectedItem({ text: e.target.value });
+                        }}
                         onBlur={() => {
                           saveTextModification(item, inlineEditText);
                         }}
@@ -1051,7 +1192,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                           }
                         }}
                         style={{
-                          fontSize: `${fontSize * zoom}px`,
+                          fontSize: `${Math.max(10, fontSize * effectiveScale)}px`,
                           color: `rgb(${fontColor.r}, ${fontColor.g}, ${fontColor.b})`,
                           fontWeight: isBold ? 'bold' : 'normal',
                           fontFamily: fontFamily === 'Times'
@@ -1060,20 +1201,20 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                             ? 'Courier New, monospace'
                             : 'Helvetica, Arial, sans-serif',
                         }}
-                        className="bg-white border-2 border-primary rounded px-1.5 py-0.5 shadow-lg outline-none min-w-[60px]"
+                        className="bg-white border border-primary rounded px-1 py-0 shadow-md outline-none min-w-[60px]"
                       />
                       <Button
                         type="button"
                         size="sm"
                         onClick={() => saveTextModification(item, inlineEditText)}
-                        className="h-6 w-6 p-0 bg-primary text-white shrink-0 rounded"
+                        className="h-5 w-5 p-0 bg-primary text-white shrink-0 rounded"
                         title="Done editing"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3 h-3" />
                       </Button>
                     </div>
                   ) : mod ? (
-                    <span className="text-foreground">{displayText}</span>
+                    <span>{displayText}</span>
                   ) : (
                     <span className="opacity-0">{displayText}</span>
                   )}
@@ -1101,14 +1242,14 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                   style={{
                     left: `${ann.xPercent}%`,
                     top: `${100 - ann.yPercent}%`,
-                    fontSize: `${ann.fontSize * zoom}px`,
+                    fontSize: `${ann.fontSize * effectiveScale}px`,
                     color: `rgb(${ann.color.r}, ${ann.color.g}, ${ann.color.b})`,
                     fontWeight: ann.isBold ? 'bold' : 'normal',
                   }}
                   className={cn(
-                    'absolute px-2 py-1 rounded cursor-move transition-all flex items-center gap-1 z-20',
+                    'absolute px-1.5 py-0.5 rounded cursor-move transition-all flex items-center gap-1 z-20 whitespace-nowrap',
                     ann.hasBackground ? 'bg-white border border-gray-300 shadow-md' : 'hover:bg-primary/10',
-                    isSelected && 'ring-2 ring-primary ring-offset-1 z-25'
+                    isSelected && 'ring-2 ring-primary ring-offset-1 z-30'
                   )}
                 >
                   {isEditing ? (
@@ -1125,7 +1266,7 @@ export function PdfTextEditor({ file, onSave, onCancel }: PdfTextEditorProps) {
                           if (e.key === 'Enter') setEditingItemId(null);
                         }}
                         style={{
-                          fontSize: `${ann.fontSize * zoom}px`,
+                          fontSize: `${Math.max(10, ann.fontSize * effectiveScale)}px`,
                           color: `rgb(${fontColor.r}, ${fontColor.g}, ${fontColor.b})`,
                           fontWeight: isBold ? 'bold' : 'normal',
                         }}

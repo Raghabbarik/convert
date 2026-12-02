@@ -180,6 +180,16 @@ export default function RootLayout({
         <meta name="google-site-verification" content="dEpx0RjYdnIy8LOYYh55puh4VXF03qoQX5GzUcY2wSA" />
       </head>
       <body className={cn('min-h-dvh bg-background font-body antialiased')}>
+        {/* Persistent frosted-glass status bar backdrop so page text blurs cleanly underneath system icons */}
+        <div
+          aria-hidden="true"
+          style={{
+            height: 'max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))',
+            backdropFilter: 'blur(20px) saturate(160%)',
+            WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+          }}
+          className="fixed top-0 left-0 right-0 z-[45] pointer-events-none bg-background/75 supports-[backdrop-filter]:bg-background/65"
+        />
         <div className="relative flex min-h-dvh flex-col pb-32 lg:pb-0">
           <main className="flex-1">{children}</main>
           <Footer />

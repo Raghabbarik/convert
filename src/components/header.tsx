@@ -44,10 +44,21 @@ export function Header({ onSearchChange }: HeaderProps) {
   };
 
   return (
-    <header
-      style={{ paddingTop: 'max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))' }}
-      className="sticky top-0 z-50 w-full border-b border-border/80 bg-background"
-    >
+    <>
+      {/* Reserve exact top space for fixed header + safe-area inset */}
+      <div
+        aria-hidden="true"
+        className="w-full shrink-0"
+        style={{ height: 'calc(max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)) + 4rem + 1px)' }}
+      />
+      <header
+        style={{
+          paddingTop: 'max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px))',
+          backdropFilter: 'blur(20px) saturate(160%)',
+          WebkitBackdropFilter: 'blur(20px) saturate(160%)',
+        }}
+        className="fixed top-0 left-0 right-0 z-50 w-full border-b border-border/60 bg-background/75 supports-[backdrop-filter]:bg-background/65 transition-colors duration-300"
+      >
       <div className="container flex h-16 items-center justify-between gap-4">
         {/* Brand Logo */}
         <div className="flex items-center gap-6">
@@ -375,5 +386,6 @@ export function Header({ onSearchChange }: HeaderProps) {
         </div>
       </div>
     </header>
+    </>
   );
 }

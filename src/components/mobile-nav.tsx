@@ -127,12 +127,14 @@ export function MobileNav() {
       aria-label="Mobile Navigation"
       style={{
         paddingBottom: 'max(8px, var(--safe-area-inset-bottom, 8px), env(safe-area-inset-bottom, 8px))',
+        backdropFilter: 'blur(20px) saturate(160%)',
+        WebkitBackdropFilter: 'blur(20px) saturate(160%)',
         transform: 'translateZ(0)',
         WebkitTransform: 'translateZ(0)',
         backfaceVisibility: 'hidden',
         WebkitBackfaceVisibility: 'hidden',
       }}
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/98 backdrop-blur-md border-t border-border/80 px-2 pt-1 shadow-lg select-none"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background/75 supports-[backdrop-filter]:bg-background/65 border-t border-border/60 px-2 pt-1 shadow-lg select-none"
     >
       {/* 5-column grid guarantees zero horizontal layout shift or vibrating when switching tabs */}
       <div className="grid grid-cols-5 items-end max-w-md mx-auto h-[54px]">

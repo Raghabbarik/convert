@@ -13,6 +13,7 @@ export interface PageTextItem {
   fontName?: string;
   fontFamily: 'Helvetica' | 'Times' | 'Courier';
   isBold: boolean;
+  angleDeg?: number;
   color: { r: number; g: number; b: number };
   // Normalized percentage coordinates (origin at top-left, 0-100%, for responsive CSS overlay)
   leftPercent: number;
@@ -107,7 +108,7 @@ export async function extractPageTextLayer(
   const data = fileOrBytes instanceof File ? await fileOrBytes.arrayBuffer() : fileOrBytes;
   const loadingTask = pdfjs.getDocument({
     data,
-    cMapUrl: 'https://unpkg.com/pdfjs-dist@4.5.136/cmaps/',
+    cMapUrl: '/pdfjs/cmaps/',
     cMapPacked: true,
   });
 
@@ -130,9 +131,12 @@ export async function extractPageTextLayer(
     // transform: [scaleX, skewY, skewX, scaleY, transX, transY]
     const pdfX = item.transform[4];
     const pdfY = item.transform[5];
-    const fontSize = Math.max(8, Math.hypot(item.transform[2], item.transform[3]) || 12);
+    const angleRad = Math.atan2(item.transform[1] || 0, item.transform[0] || 1);
+    const angleDeg = (angleRad * 180) / Math.PI;
+    const rawFontSize = Math.hypot(item.transform[0] || 0, item.transform[1] || 0) || Math.hypot(item.transform[2] || 0, item.transform[3] || 0) || 12;
+    const fontSize = Math.max(5, Math.min(72, rawFontSize));
     const pdfWidth = Math.max(item.width || 10, fontSize * 0.5);
-    const pdfHeight = Math.max(item.height || fontSize, fontSize);
+    const pdfHeight = Math.max(Math.min(item.height || fontSize, fontSize * 1.4), fontSize);
 
     // Font family and weight detection
     const rawFont = (item.fontName || '').toLowerCase();
@@ -150,15 +154,14 @@ export async function extractPageTextLayer(
     // In viewport:
     // vx is the horizontal start in pixels
     // vy is the baseline in pixels from top
-    // The top of the text bounding box is approximately vy - fontSize
-    const screenTop = Math.max(0, vy - fontSize * 0.95);
-    const screenHeight = Math.max(fontSize * 1.15, 12);
+    const screenTop = Math.max(0, vy - fontSize * 0.92);
+    const screenHeight = Math.max(fontSize * 1.12, 8);
     const screenWidth = Math.max(pdfWidth, 8);
 
     const leftPercent = Math.max(0, Math.min(100, (vx / viewport.width) * 100));
     const topPercent = Math.max(0, Math.min(100, (screenTop / viewport.height) * 100));
     const widthPercent = Math.max(0.5, Math.min(100, (screenWidth / viewport.width) * 100));
-    const heightPercent = Math.max(0.5, Math.min(100, (screenHeight / viewport.height) * 100));
+    const heightPercent = Math.max(0.4, Math.min(100, (screenHeight / viewport.height) * 100));
 
     items.push({
       id: `text-${safePageNum}-${idx++}`,
@@ -171,6 +174,7 @@ export async function extractPageTextLayer(
       fontName: item.fontName,
       fontFamily,
       isBold,
+      angleDeg,
       color: { r: 0, g: 0, b: 0 },
       leftPercent,
       topPercent,

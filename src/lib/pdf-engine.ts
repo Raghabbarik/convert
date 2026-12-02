@@ -42,7 +42,7 @@ export async function getPdfJs() {
   if (!pdfjsLibInstance) {
     const pdfjs = await import('pdfjs-dist');
     if (!pdfjs.GlobalWorkerOptions.workerSrc) {
-      pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version || '4.5.136'}/build/pdf.worker.min.mjs`;
+      pdfjs.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.mjs';
     }
     pdfjsLibInstance = pdfjs;
   }
@@ -58,7 +58,7 @@ export async function loadPdfJsDocument(fileOrBytes: File | ArrayBuffer | Uint8A
   const loadingTask = pdfjs.getDocument({
     data,
     password: password || undefined,
-    cMapUrl: 'https://unpkg.com/pdfjs-dist@4.5.136/cmaps/',
+    cMapUrl: '/pdfjs/cmaps/',
     cMapPacked: true,
   });
   return await loadingTask.promise;

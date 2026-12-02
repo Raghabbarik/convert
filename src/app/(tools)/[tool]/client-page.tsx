@@ -118,7 +118,7 @@ import {
   PASSPORT_STANDARDS,
   renderSinglePassportPhoto,
   render4x6PrintSheet,
-  type PassportStandard,
+  type PassportCountryStandard,
 } from '@/lib/passport-photo-engine';
 
 import {
@@ -177,6 +177,42 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   };
 }
 
+function isPdfFile(file?: File | null): boolean {
+  if (!file) return false;
+  return file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+}
+
+function parsePageRanges(rangeInput: string, totalPages?: number): number[] {
+  const result = new Set<number>();
+  const parts = rangeInput
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  for (const part of parts) {
+    if (part.includes('-')) {
+      const [rawStart, rawEnd] = part.split('-').map(n => parseInt(n.trim(), 10));
+      if (!Number.isNaN(rawStart) && !Number.isNaN(rawEnd)) {
+        const start = Math.min(rawStart, rawEnd);
+        const end = Math.max(rawStart, rawEnd);
+        for (let p = start; p <= end; p++) {
+          if (p >= 1 && (!totalPages || p <= totalPages)) result.add(p - 1);
+        }
+      }
+    } else {
+      const p = parseInt(part, 10);
+      if (!Number.isNaN(p) && p >= 1 && (!totalPages || p <= totalPages)) {
+        result.add(p - 1);
+      }
+    }
+  }
+  return Array.from(result);
+}
+
+function makePlaceholderPageDataUrl(pageNumber: number): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320"><rect width="240" height="320" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/><text x="120" y="150" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold" fill="#475569">Page ${pageNumber}</text><text x="120" y="180" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#94a3b8">PDF Document</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 export interface EditTextAnnotation {
   id: string;
   pageNumber: number;
@@ -212,6 +248,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   const [pageGridItems, setPageGridItems] = useState<PageGridItem[]>([]);
   const [isLoadingThumbnails, setIsLoadingThumbnails] = useState(false);
   const [thumbnailProgress, setThumbnailProgress] = useState(0);
+  const [thumbnailError, setThumbnailError] = useState<string | null>(null);
 
   // Tool specific configurations
   const [pageRange, setPageRange] = useState('');
@@ -651,10 +688,11 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
   useEffect(() => {
     let isCancelled = false;
 
-    if (files.length > 0 && isVisualPdfTool && files[0].type === 'application/pdf') {
+    if (files.length > 0 && isVisualPdfTool && isPdfFile(files[0])) {
       const loadThumbnails = async () => {
         try {
           setIsLoadingThumbnails(true);
+          setThumbnailError(null);
           setThumbnailProgress(0);
           const thumbs = await renderAllThumbnails(files[0], 280, (loaded, total) => {
             if (!isCancelled) {
@@ -674,9 +712,35 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             setIsLoadingThumbnails(false);
           }
         } catch (err: any) {
-          console.error('Failed to render PDF thumbnails:', err);
-          if (!isCancelled) {
-            setIsLoadingThumbnails(false);
+          console.error('Failed to render PDF thumbnails, falling back to page index placeholders:', err);
+          try {
+            const { PDFDocument } = await import('pdf-lib');
+            const doc = await PDFDocument.load(await files[0].arrayBuffer(), { ignoreEncryption: true });
+            const pageCount = doc.getPageCount();
+            if (!isCancelled) {
+              setPageGridItems(
+                Array.from({ length: pageCount }, (_, i) => ({
+                  pageNumber: i + 1,
+                  dataUrl: makePlaceholderPageDataUrl(i + 1),
+                  width: 240,
+                  height: 320,
+                  rotation: 0,
+                  isSelected: true,
+                  isMarkedForRemoval: false,
+                  rotationDelta: 0,
+                }))
+              );
+              setThumbnailError('Showing compact page cards (preview rendering unavailable for this PDF encoding).');
+            }
+          } catch (fallbackErr: any) {
+            console.error('PDF page count fallback failed:', fallbackErr);
+            if (!isCancelled) {
+              setThumbnailError(fallbackErr?.message || 'Could not inspect pages of this PDF.');
+            }
+          } finally {
+            if (!isCancelled) {
+              setIsLoadingThumbnails(false);
+            }
           }
         }
       };
@@ -684,6 +748,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       loadThumbnails();
     } else {
       setPageGridItems([]);
+      setThumbnailError(null);
     }
 
     return () => {
@@ -896,6 +961,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     if (selectedFiles.length > 0) {
       onFileChange(selectedFiles);
     }
+    e.target.value = '';
   };
 
   const removeFile = (index: number) => {
@@ -1026,6 +1092,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
     try {
       // 1. MERGE PDF
       if (tool.slug === 'merge-pdf') {
+        if (files.length < 2) {
+          throw new Error('Please add at least 2 PDF files to merge (tap "Add More").');
+        }
         setStatusMessage('Merging PDF documents...');
         const mergedBytes = await mergePdfFiles(files, p => setProgress(p));
         const blob = new Blob([mergedBytes], { type: 'application/pdf' });
@@ -1043,56 +1112,68 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         const file = files[0];
 
         if (splitMode === 'individual') {
-          // Split every page into individual file & direct PDF downloads (no zip)
-          setStatusMessage('Rendering individual pages to direct PDF files...');
-          const pdfDoc = await loadPdfJsDocument(file);
-          const total = pdfDoc.numPages;
+          setStatusMessage('Splitting every page into individual PDF files...');
+          const { PDFDocument } = await import('pdf-lib');
+          const srcDoc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+          const total = srcDoc.getPageCount();
+          const baseName = file.name.replace(/\.pdf$/i, '');
 
-          const firstPageBytes = await extractPdfPages(file, [0]);
-          const firstBlob = new Blob([firstPageBytes], { type: 'application/pdf' });
-          const firstPageUrl = URL.createObjectURL(firstBlob);
-          const firstPageName = `${file.name.replace(/\.pdf$/i, '')}-page-1.pdf`;
-
-          setResult({
-            url: firstPageUrl,
-            name: firstPageName,
-            directDownloadUrl: firstPageUrl,
-            directDownloadName: firstPageName,
-            newSize: firstBlob.size,
-          });
-
-          for (let i = 1; i < total; i++) {
-            const singlePageBytes = await extractPdfPages(file, [i]);
-            const blob = new Blob([singlePageBytes], { type: 'application/pdf' });
+          if (total <= 1) {
+            const singleBytes = await extractPdfPages(file, [0]);
+            const blob = new Blob([singleBytes], { type: 'application/pdf' });
             const pageUrl = URL.createObjectURL(blob);
-            setTimeout(() => {
-              triggerDownload(pageUrl, `${file.name.replace(/\.pdf$/i, '')}-page-${i + 1}.pdf`);
-            }, i * 350);
-            setProgress(Math.round(((i + 1) / total) * 90));
+            const outName = `${baseName}-page-1.pdf`;
+            setResult({
+              url: pageUrl,
+              name: outName,
+              directDownloadUrl: pageUrl,
+              directDownloadName: outName,
+              newSize: blob.size,
+            });
+          } else {
+            const zip = new JSZip();
+            let firstPageUrl = '';
+            const firstPageName = `${baseName}-page-1.pdf`;
+
+            for (let i = 0; i < total; i++) {
+              const singlePageBytes = await extractPdfPages(file, [i]);
+              const blob = new Blob([singlePageBytes], { type: 'application/pdf' });
+              if (i === 0) {
+                firstPageUrl = URL.createObjectURL(blob);
+              }
+              zip.file(`${baseName}-page-${i + 1}.pdf`, blob);
+              setProgress(Math.round(((i + 1) / total) * 85));
+            }
+
+            setStatusMessage('Packaging split pages into ZIP archive...');
+            const zipBlob = await zip.generateAsync({ type: 'blob' });
+            const zipUrl = URL.createObjectURL(zipBlob);
+            const zipName = `${baseName}-split-pages.zip`;
+
+            setResult({
+              url: zipUrl,
+              name: zipName,
+              zipUrl,
+              zipName,
+              directDownloadUrl: firstPageUrl,
+              directDownloadName: firstPageName,
+              newSize: zipBlob.size,
+            });
           }
         } else {
-          // Extract selected pages or range directly into a single PDF
+          // Extract selected pages or typed range into a single PDF
           let targetIndices: number[] = [];
-          if (pageGridItems.length > 0) {
+          if (pageRange.trim()) {
+            targetIndices = parsePageRanges(pageRange, pageGridItems.length || undefined);
+          }
+          if (targetIndices.length === 0 && pageGridItems.length > 0) {
             targetIndices = pageGridItems
               .map((item, index) => (item.isSelected ? index : -1))
               .filter(idx => idx !== -1);
-          } else if (pageRange) {
-            const ranges = pageRange.split(',').map(s => s.trim());
-            const set = new Set<number>();
-            for (const r of ranges) {
-              if (r.includes('-')) {
-                const [start, end] = r.split('-').map(Number);
-                for (let p = start; p <= end; p++) set.add(p - 1);
-              } else {
-                set.add(Number(r) - 1);
-              }
-            }
-            targetIndices = Array.from(set);
           }
 
           if (targetIndices.length === 0) {
-            throw new Error('Please select at least one page to extract.');
+            throw new Error('Please select at least one page (or enter a page range like 1-3) to split.');
           }
 
           const resultBytes = await extractPdfPages(file, targetIndices, p => setProgress(p));
@@ -1110,12 +1191,16 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'remove-pages') {
         setStatusMessage('Removing selected pages...');
         const file = files[0];
-        const markedIndices = pageGridItems
+        let markedIndices = pageGridItems
           .map((item, index) => (item.isMarkedForRemoval ? index : -1))
           .filter(idx => idx !== -1);
 
+        if (markedIndices.length === 0 && pageRange.trim()) {
+          markedIndices = parsePageRanges(pageRange, pageGridItems.length || undefined);
+        }
+
         if (markedIndices.length === 0) {
-          throw new Error('Please mark at least one page to remove.');
+          throw new Error('Please tap at least one page to mark it for removal (or enter page numbers like 1, 3-4).');
         }
 
         const cleanedBytes = await removePdfPages(file, markedIndices, p => setProgress(p));
@@ -1133,12 +1218,16 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'extract-pages') {
         setStatusMessage('Extracting pages...');
         const file = files[0];
-        const selectedIndices = pageGridItems
+        let selectedIndices = pageGridItems
           .map((item, index) => (item.isSelected ? index : -1))
           .filter(idx => idx !== -1);
 
+        if (selectedIndices.length === 0 && pageRange.trim()) {
+          selectedIndices = parsePageRanges(pageRange, pageGridItems.length || undefined);
+        }
+
         if (selectedIndices.length === 0) {
-          throw new Error('Please select at least one page to extract.');
+          throw new Error('Please select at least one page to extract (or enter page numbers like 1-3).');
         }
 
         const extractedBytes = await extractPdfPages(file, selectedIndices, p => setProgress(p));
@@ -1806,28 +1895,37 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'exam-photo-resizer') {
         setStatusMessage('Resizing & compressing to strict exam portal specifications...');
         const file = files[0];
-        const preset = EXAM_PRESETS.find(p => p.id === examPresetId);
-        const minKb = preset ? preset.minKb : examCustomMinKb;
-        const maxKb = preset ? preset.maxKb : examCustomMaxKb;
-        const widthPx = preset ? preset.widthPx : examCustomWidth;
-        const heightPx = preset ? preset.heightPx : examCustomHeight;
+        const selectedPreset = EXAM_PRESETS.find(p => p.id === examPresetId) || {
+          id: 'custom',
+          name: 'Custom Exam Specification',
+          category: 'Photo' as const,
+          minKb: examCustomMinKb,
+          maxKb: examCustomMaxKb,
+          widthPx: examStrictDimensions ? examCustomWidth : undefined,
+          heightPx: examStrictDimensions ? examCustomHeight : undefined,
+          targetFormat: 'image/jpeg' as const,
+          notes: 'Custom portal dimensions and KB range.',
+        };
 
         setProgress(30);
-        const res = await resizeForExamPortal(file, {
-          minKb,
-          maxKb,
-          widthPx,
-          heightPx,
-          enforceExactDimensions: examStrictDimensions,
-        });
+        const res = await resizeForExamPortal(
+          file,
+          selectedPreset,
+          examPresetId === 'custom' ? examCustomMinKb : undefined,
+          examPresetId === 'custom' ? examCustomMaxKb : undefined,
+          examStrictDimensions ? (selectedPreset.widthPx || examCustomWidth) : undefined,
+          examStrictDimensions ? (selectedPreset.heightPx || examCustomHeight) : undefined
+        );
 
         setProgress(95);
-        const resultUrl = URL.createObjectURL(res.file);
+        const outName = `${file.name.replace(/\.[^/.]+$/, '')}-exam-${res.width}x${res.height}.jpg`;
+        const resultUrl = URL.createObjectURL(res.blob);
         setResult({
           url: resultUrl,
-          name: res.file.name,
-          newSize: Math.round(res.actualKb * 1024),
+          name: outName,
+          newSize: res.blob.size,
           originalSize: file.size,
+          analysis: `Output: ${res.width}×${res.height} px • ${res.sizeKb} KB (Required ${res.minKb}–${res.maxKb} KB)`,
         });
       }
 
@@ -1839,14 +1937,18 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         setStatusMessage('Applying digital signature to document...');
         const pdfFile = files[0];
         setProgress(40);
-        const signedBytes = await signPdfDocument(pdfFile, {
-          signatureDataUrl: sigDataUrl,
-          pageNumber: sigTargetPage,
-          xPercent: sigPosX,
-          yPercent: sigPosY,
-          scalePercent: sigScale,
-          addDateStamp: sigAddDateStamp,
-        });
+        const signedBytes = await signPdfDocument(
+          pdfFile,
+          sigDataUrl,
+          {
+            pageNumber: sigTargetPage,
+            xPercent: sigPosX,
+            yPercent: sigPosY,
+            widthPercent: sigScale,
+            dateStamp: sigAddDateStamp ? new Date().toLocaleDateString() : undefined,
+          },
+          p => setProgress(40 + Math.round(p * 0.55))
+        );
         setProgress(95);
         const blob = new Blob([signedBytes], { type: 'application/pdf' });
         const resultUrl = URL.createObjectURL(blob);
@@ -1862,30 +1964,58 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'passport-photo-maker') {
         setStatusMessage('Standardizing biometric passport photo dimensions...');
         const file = files[0];
-        const standard = PASSPORT_STANDARDS.find(s => s.id === passportStandardId) || PASSPORT_STANDARDS[0];
-        let outputBlob: Blob;
-        let outputFileName: string;
+        const standard: PassportCountryStandard =
+          PASSPORT_STANDARDS.find(s => s.id === passportStandardId) || PASSPORT_STANDARDS[0];
+        const bgColorMap: Record<typeof passportBgColor, string> = {
+          white: '#FFFFFF',
+          'light-blue': '#E0F2FE',
+          'light-gray': '#F3F4F6',
+          original: 'transparent',
+        };
+
+        // Decode uploaded image into HTMLImageElement
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const objectUrl = URL.createObjectURL(file);
+          const image = new Image();
+          image.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            resolve(image);
+          };
+          image.onerror = err => {
+            URL.revokeObjectURL(objectUrl);
+            reject(err);
+          };
+          image.src = objectUrl;
+        });
 
         setProgress(35);
+        const singleCanvas = renderSinglePassportPhoto(img, {
+          standard,
+          bgColor: bgColorMap[passportBgColor] || '#FFFFFF',
+          sheetLayout: passportOutputMode,
+          zoom: passportZoom / 100,
+          offsetX: 0,
+          offsetY: passportOffsetY,
+          addCuttingBorders: true,
+        });
+
+        let finalCanvas = singleCanvas;
+        let outputFileName = `passport-photo-${standard.id}.jpg`;
         if (passportOutputMode === '4x6-sheet') {
           setStatusMessage('Generating 4×6 inch studio photo print sheet...');
-          outputBlob = await render4x6PrintSheet(file, {
-            standard,
-            backgroundColor: passportBgColor,
-            zoom: passportZoom,
-            offsetY: passportOffsetY,
-          });
+          finalCanvas = render4x6PrintSheet(singleCanvas, standard);
           outputFileName = `passport-photos-4x6-sheet-${standard.id}.jpg`;
         } else {
           setStatusMessage('Rendering high-resolution 300 DPI passport photo...');
-          outputBlob = await renderSinglePassportPhoto(file, {
-            standard,
-            backgroundColor: passportBgColor,
-            zoom: passportZoom,
-            offsetY: passportOffsetY,
-          });
-          outputFileName = `passport-photo-${standard.id}.jpg`;
         }
+
+        const outputBlob = await new Promise<Blob>((resolve, reject) => {
+          finalCanvas.toBlob(
+            b => (b ? resolve(b) : reject(new Error('Failed to render passport photo canvas.'))),
+            'image/jpeg',
+            0.95
+          );
+        });
 
         setProgress(95);
         const resultUrl = URL.createObjectURL(outputBlob);
@@ -1957,6 +2087,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://smoothconvert.vercel.app';
       let qrCodeDataUrl = '';
+      let verifyUrl = `${baseUrl}/verify?cert=${encodeURIComponent(certNumber)}`;
 
       try {
         const QRCode = await import('qrcode');
@@ -1969,7 +2100,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         });
         const data = btoa(unescape(encodeURIComponent(payloadString))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         const sig = 'sig-' + Math.random().toString(36).substring(2);
-        const verifyUrl = `${baseUrl}/verify?data=${encodeURIComponent(data)}&sig=${encodeURIComponent(sig)}`;
+        verifyUrl = `${baseUrl}/verify?data=${encodeURIComponent(data)}&sig=${encodeURIComponent(sig)}`;
         qrCodeDataUrl = await QRCode.toDataURL(verifyUrl, {
           errorCorrectionLevel: 'M',
           margin: 1,
@@ -1999,8 +2130,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
 
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       const pdfUrl = URL.createObjectURL(blob);
-      setCertPreviewQr(signData.qrCodeDataUrl);
-      setCertVerifyUrl(signData.verifyUrl);
+      setCertPreviewQr(qrCodeDataUrl);
+      setCertVerifyUrl(verifyUrl);
 
       const cleanFilename = `${certType.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${certNumber.replace(/[^a-z0-9]+/g, '-')}.pdf`;
       setResult({
@@ -3203,6 +3334,22 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             </div>
           )}
 
+          {/* Shared Hidden File Input (kept mounted even after files are added so "Add More" works) */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            onChange={handleFileSelect}
+            accept={
+              tool.accept
+                ? Array.isArray(tool.accept)
+                  ? tool.accept.join(',')
+                  : tool.accept
+                : undefined
+            }
+            multiple={isMultiFile}
+          />
+
           {/* Drag & Drop Upload Zone */}
           {files.length === 0 ? (
             <div
@@ -3217,20 +3364,6 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 isDragActive && 'border-primary bg-primary/10 scale-[0.99]'
               )}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                onChange={handleFileSelect}
-                accept={
-                  tool.accept
-                    ? Array.isArray(tool.accept)
-                      ? tool.accept.join(',')
-                      : tool.accept
-                    : undefined
-                }
-                multiple={isMultiFile}
-              />
               <div className="flex flex-col items-center gap-3 text-muted-foreground">
                 <div className="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center transition-transform group-hover:scale-110">
                   <UploadCloud className="w-8 h-8" />
@@ -3342,6 +3475,27 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                       </p>
                     </div>
                   </div>
+
+                  {thumbnailError && (
+                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300">
+                      {thumbnailError}
+                    </div>
+                  )}
+
+                  {['split-pdf', 'remove-pages', 'extract-pages'].includes(tool.slug) && (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-xl border bg-muted/20">
+                      <Label htmlFor="quick-page-range" className="text-xs font-semibold shrink-0">
+                        Or enter page numbers:
+                      </Label>
+                      <Input
+                        id="quick-page-range"
+                        value={pageRange}
+                        onChange={e => setPageRange(e.target.value)}
+                        placeholder="e.g. 1, 3-5"
+                        className="h-8 text-xs flex-1"
+                      />
+                    </div>
+                  )}
 
                   {isLoadingThumbnails ? (
                     <div className="p-8 text-center border rounded-xl bg-muted/20 space-y-3">
@@ -3903,7 +4057,6 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                       setProgress(100);
                       setConversionState('success');
                       setShowSuccessModal(true);
-                      setIsProcessing(false);
                       setStatusMessage('Successfully saved edited PDF!');
                       toast({
                         title: 'PDF Saved Successfully!',
