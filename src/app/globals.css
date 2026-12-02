@@ -122,3 +122,20 @@ html.theme-fade-transition *::after {
               color 320ms cubic-bezier(0.22, 1, 0.36, 1),
               border-color 320ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
+
+/* Branded Launch Loader Animation */
+@keyframes sc-loader-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  50% {
+    transform: translateX(90%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-sc-loader {
+  animation: sc-loader-slide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}

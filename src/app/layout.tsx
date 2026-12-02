@@ -4,6 +4,7 @@ import { Footer } from '@/components/footer';
 import { MobileNav } from '@/components/mobile-nav';
 import { Toaster } from '@/components/ui/toaster';
 import { AdmobProvider } from '@/components/admob-provider';
+import { BrandSplash } from '@/components/brand-splash';
 import './globals.css';
 
 const siteUrl = 'https://smoothconvert.vercel.app';
@@ -180,6 +181,7 @@ export default function RootLayout({
         <meta name="google-site-verification" content="dEpx0RjYdnIy8LOYYh55puh4VXF03qoQX5GzUcY2wSA" />
       </head>
       <body className={cn('min-h-dvh bg-background font-body antialiased')}>
+        <BrandSplash />
         {/* Persistent frosted-glass status bar backdrop so page text blurs cleanly underneath system icons */}
         <div
           aria-hidden="true"
