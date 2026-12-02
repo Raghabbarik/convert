@@ -1278,3 +1278,110 @@ export async function signPdfDocument(
   if (onProgress) onProgress(100);
   return result;
 }
+
+/**
+ * Convert PDF pages to a valid OpenXML PowerPoint (.pptx) presentation
+ */
+export async function convertPdfToPowerpoint(
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<Uint8Array> {
+  const JSZip = (await import('jszip')).default;
+  const pdfDoc = await loadPdfJsDocument(file);
+  const total = pdfDoc.numPages;
+  const zip = new JSZip();
+
+  // Compute slide size in EMUs (914400 EMU = 1 inch, 72 pt = 1 inch => 12700 EMU/pt)
+  const firstPage = await pdfDoc.getPage(1);
+  const firstVp = firstPage.getViewport({ scale: 1.0 });
+  const slideCx = Math.max(4572000, Math.round(firstVp.width * 12700));
+  const slideCy = Math.max(4572000, Math.round(firstVp.height * 12700));
+
+  const slideOverrides: string[] = [];
+  const presSlideRels: string[] = [];
+  const sldIds: string[] = [];
+
+  for (let i = 1; i <= total; i++) {
+    const rendered = await renderPdfPageToDataUrl(pdfDoc, i, 1.5, 'image/jpeg', 0.88);
+    const base64 = rendered.dataUrl.split(',')[1];
+    zip.file(`ppt/media/slide-${i}.jpg`, base64, { base64: true });
+
+    slideOverrides.push(
+      `  <Override PartName="/ppt/slides/slide${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`
+    );
+    presSlideRels.push(
+      `  <Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${i}.xml"/>`
+    );
+    sldIds.push(`    <p:sldId id="${255 + i}" r:id="rId${i}"/>`);
+
+    zip.file(
+      `ppt/slides/_rels/slide${i}.xml.rels`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+        `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n` +
+        `  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/slide-${i}.jpg"/>\n` +
+        `</Relationships>`
+    );
+
+    zip.file(
+      `ppt/slides/slide${i}.xml`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+        `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">\n` +
+        `  <p:cSld>\n` +
+        `    <p:spTree>\n` +
+        `      <p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>\n` +
+        `      <p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>\n` +
+        `      <p:pic>\n` +
+        `        <p:nvPicPr><p:cNvPr id="2" name="Page ${i}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>\n` +
+        `        <p:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>\n` +
+        `        <p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${slideCx}" cy="${slideCy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>\n` +
+        `      </p:pic>\n` +
+        `    </p:spTree>\n` +
+        `  </p:cSld>\n` +
+        `</p:sld>`
+    );
+
+    if (onProgress) onProgress(Math.round((i / total) * 85));
+  }
+
+  zip.file(
+    '[Content_Types].xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n` +
+      `  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n` +
+      `  <Default Extension="xml" ContentType="application/xml"/>\n` +
+      `  <Default Extension="jpg" ContentType="image/jpeg"/>\n` +
+      `  <Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>\n` +
+      `${slideOverrides.join('\n')}\n` +
+      `</Types>`
+  );
+
+  zip.file(
+    '_rels/.rels',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n` +
+      `  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>\n` +
+      `</Relationships>`
+  );
+
+  zip.file(
+    'ppt/_rels/presentation.xml.rels',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n` +
+      `${presSlideRels.join('\n')}\n` +
+      `</Relationships>`
+  );
+
+  zip.file(
+    'ppt/presentation.xml',
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n` +
+      `<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">\n` +
+      `  <p:sldIdLst>\n${sldIds.join('\n')}\n  </p:sldIdLst>\n` +
+      `  <p:sldSz cx="${slideCx}" cy="${slideCy}"/>\n` +
+      `  <p:notesSz cx="6858000" cy="9144000"/>\n` +
+      `</p:presentation>`
+  );
+
+  const outBytes = await zip.generateAsync({ type: 'uint8array' });
+  if (onProgress) onProgress(100);
+  return outBytes;
+}

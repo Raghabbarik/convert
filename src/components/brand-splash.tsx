@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
+import { BrandWordmark } from '@/components/brand-wordmark';
 import { OnboardingSlides } from '@/components/onboarding-slides';
 import { cn } from '@/lib/utils';
 
@@ -80,12 +81,7 @@ export function BrandSplash() {
             </div>
 
             <div className="text-center space-y-1">
-              <div className="font-extrabold text-2xl tracking-tight">
-                <span className="text-foreground">Smooth</span>
-                <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
-                  Convert
-                </span>
-              </div>
+              <BrandWordmark className="text-2xl block" />
               <p className="text-[11px] font-medium text-muted-foreground tracking-wide">
                 All-in-One PDF &amp; File Studio
               </p>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
+import { BrandWordmark } from '@/components/brand-wordmark';
 
 export function Footer() {
   const currentYear = new Date().getFullYear();
@@ -12,12 +13,7 @@ export function Footer() {
           <div className="lg:col-span-1 space-y-4">
             <Link href="/" className="flex items-center gap-2.5 group">
               <BrandLogo size={32} className="w-8 h-8 group-hover:scale-105 transition-transform" />
-              <span className="font-extrabold text-xl tracking-tight">
-                <span>Smooth</span>
-                <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
-                  Convert
-                </span>
-              </span>
+              <BrandWordmark className="text-xl" />
             </Link>
             <p className="text-xs text-muted-foreground leading-relaxed">
               Your free, private, and all-in-one in-browser file studio. Rebuild, convert, organize, and compress PDFs and images with zero server uploads.

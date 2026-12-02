@@ -97,12 +97,37 @@
   }
 }
 
-/* Disable staggered CSS transitions during theme switch so the entire page flips in one synchronized frame */
+/* Disable staggered element transitions while taking View Transition snapshot or syncing bars */
 html.theme-instant *,
 html.theme-instant *::before,
 html.theme-instant *::after {
   transition: none !important;
   animation-duration: 0s !important;
+}
+
+/* Unified GPU circular ripple animation (snapshot has zero section-by-section lag) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  will-change: clip-path;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+/* Synchronized fade fallback when View Transitions API is unavailable */
+html.theme-fade-transition *,
+html.theme-fade-transition *::before,
+html.theme-fade-transition *::after {
+  transition: background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+              color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 /* Branded Launch Loader Animation */

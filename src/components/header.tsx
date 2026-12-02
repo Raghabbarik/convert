@@ -20,6 +20,7 @@ import {
 import { tools, iconMap } from '@/lib/tools';
 import { ChevronDown, Search, Menu, X, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/brand-logo';
+import { BrandWordmark } from '@/components/brand-wordmark';
 import { Input } from './ui/input';
 import { ThemeToggle } from './theme-toggle';
 
@@ -64,12 +65,7 @@ export function Header({ onSearchChange }: HeaderProps) {
         <div className="flex items-center gap-6">
           <Link href="/" className="flex items-center gap-2.5 group">
             <BrandLogo size={36} className="w-9 h-9 group-hover:scale-105 transition-transform shadow-md shadow-primary/25" />
-            <span className="font-extrabold text-xl tracking-tight">
-              <span>Smooth</span>
-              <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
-                Convert
-              </span>
-            </span>
+            <BrandWordmark className="text-xl" />
           </Link>
 
           {/* Desktop Navigation */}

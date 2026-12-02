@@ -104,6 +104,7 @@ import {
   convertExcelToPdf,
   convertWordToPdf,
   convertPowerpointToPdf,
+  convertPdfToPowerpoint,
   signPdfDocument,
   type ExtractedTextResult,
 } from '@/lib/pdf-engine';
@@ -1115,15 +1116,10 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
             });
           } else {
             const zip = new JSZip();
-            let firstPageUrl = '';
-            const firstPageName = `${baseName}-page-1.pdf`;
 
             for (let i = 0; i < total; i++) {
               const singlePageBytes = await extractPdfPages(file, [i]);
               const blob = new Blob([singlePageBytes], { type: 'application/pdf' });
-              if (i === 0) {
-                firstPageUrl = URL.createObjectURL(blob);
-              }
               zip.file(`${baseName}-page-${i + 1}.pdf`, blob);
               setProgress(Math.round(((i + 1) / total) * 85));
             }
@@ -1138,8 +1134,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               name: zipName,
               zipUrl,
               zipName,
-              directDownloadUrl: firstPageUrl,
-              directDownloadName: firstPageName,
+              directDownloadUrl: zipUrl,
+              directDownloadName: zipName,
               newSize: zipBlob.size,
             });
           }
@@ -1228,6 +1224,9 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
       else if (tool.slug === 'organize-pdf') {
         setStatusMessage('Organizing and reordering pages...');
         const file = files[0];
+        if (pageGridItems.length === 0) {
+          throw new Error('Pages are still loading. Please wait a moment for the page grid to appear.');
+        }
         const pageOrder = pageGridItems.map(item => ({
           pageIndex: item.pageNumber - 1,
           rotationDelta: item.rotationDelta,
@@ -1536,14 +1535,13 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
           zipName = `${file.name.replace(/\.pdf$/i, '')}-all-pages.zip`;
         }
 
-        // Default URL is ALWAYS the direct image file, never a ZIP format unless specifically a zip tool
         setResult({
           url: directFileUrl,
           name: directFileName,
           directDownloadUrl: directFileUrl,
           directDownloadName: directFileName,
-          zipUrl: tool.slug.includes('zip') ? zipUrl : undefined,
-          zipName: tool.slug.includes('zip') ? zipName : undefined,
+          zipUrl,
+          zipName,
           galleryImages: gallery,
           newSize: total === 1 ? firstPageBlob.size : undefined,
         });
@@ -1755,6 +1753,25 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
         const resultUrl = URL.createObjectURL(blob);
         const outName = `${file.name.replace(/\.pdf$/i, '')}.xlsx`;
 
+        setResult({
+          url: resultUrl,
+          name: outName,
+          directDownloadUrl: resultUrl,
+          directDownloadName: outName,
+          newSize: blob.size,
+        });
+      }
+
+      // 20B. PDF TO POWERPOINT (.pptx)
+      else if (tool.slug === 'pdf-to-powerpoint') {
+        setStatusMessage('Converting PDF pages into PowerPoint (.pptx) slides...');
+        const file = files[0];
+        const pptxBytes = await convertPdfToPowerpoint(file, p => setProgress(p));
+        const blob = new Blob([pptxBytes], {
+          type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        });
+        const resultUrl = URL.createObjectURL(blob);
+        const outName = `${file.name.replace(/\.pdf$/i, '')}.pptx`;
         setResult({
           url: resultUrl,
           name: outName,
@@ -5177,8 +5194,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 </Button>
               )}
 
-              {/* ZIP DOWNLOAD (Only for explicit ZIP conversion tools) */}
-              {tool.slug.includes('zip') && result?.zipUrl && (
+              {/* ZIP DOWNLOAD (when multi-page / split archive is available) */}
+              {result?.zipUrl && result?.zipUrl !== downloadFileUrl && (
                 <Button
                   size="lg"
                   variant="secondary"
@@ -5363,7 +5380,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                 <h4 className="font-semibold text-sm">
                   Rendered Pages ({result.galleryImages.length})
                 </h4>
-                {tool.slug.includes('zip') && result?.zipUrl && (
+                {result?.zipUrl && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -5371,7 +5388,7 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
                     onClick={() => triggerDownload(result.zipUrl!, result.zipName || 'archive.zip')}
                   >
                     <FileArchive className="w-3.5 h-3.5" />
-                    Download as ZIP Archive
+                    Download All as ZIP
                   </Button>
                 )}
               </div>
@@ -5493,8 +5510,8 @@ export function ToolClientPage({ tool }: { tool: ClientTool }) {
               <span>Open in Viewer / Browser</span>
             </Button>
 
-            {/* Optional ZIP Download Button only for explicit ZIP tools */}
-            {tool.slug.includes('zip') && result?.zipUrl && (
+            {/* Optional ZIP Download Button */}
+            {result?.zipUrl && (
               <Button
                 size="lg"
                 variant="secondary"

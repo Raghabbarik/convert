@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Card, CardContent } from '@/components/ui/card';
 import { tools as allTools, iconMap, Tool } from '@/lib/tools';
 import { Header } from '@/components/header';
+import { BrandWordmark } from '@/components/brand-wordmark';
 import {
   UploadCloud,
   Shield,
@@ -161,7 +162,7 @@ export function HomeClient() {
           <div className="container mx-auto px-4 md:px-6 max-w-5xl text-center space-y-4 sm:space-y-6">
             {/* Main Headline */}
             <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight font-headline text-foreground leading-[1.15]">
-              SmoothConvert — All-in-One{' '}
+              <BrandWordmark /> — All-in-One{' '}
               <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary via-indigo-500 to-purple-600">
                 File Studio
               </span>

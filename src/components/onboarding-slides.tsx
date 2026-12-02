@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
+import { BrandWordmark } from '@/components/brand-wordmark';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -211,12 +212,7 @@ export function OnboardingSlides({ onComplete }: OnboardingSlidesProps) {
       {/* Top Small Brand Header */}
       <div className="w-full max-w-md pt-3 flex items-center justify-center gap-2">
         <BrandLogo size={28} className="w-7 h-7 rounded-lg shadow-xs" />
-        <span className="font-extrabold text-base tracking-tight">
-          <span className="text-foreground">Smooth</span>
-          <span className="bg-clip-text text-transparent bg-gradient-to-r from-primary to-indigo-500">
-            Convert
-          </span>
-        </span>
+        <BrandWordmark className="text-base" />
       </div>
 
       {/* Center Illustration, 3-Dot Indicator, Headline & Subtitle */}

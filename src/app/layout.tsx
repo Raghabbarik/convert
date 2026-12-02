@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Roboto, Roboto_Slab } from 'next/font/google';
 import { cn } from '@/lib/utils';
 import { Footer } from '@/components/footer';
 import { MobileNav } from '@/components/mobile-nav';
@@ -6,6 +7,20 @@ import { Toaster } from '@/components/ui/toaster';
 import { AdmobProvider } from '@/components/admob-provider';
 import { BrandSplash } from '@/components/brand-splash';
 import './globals.css';
+
+const roboto = Roboto({
+  subsets: ['latin'],
+  weight: ['400', '500', '700'],
+  variable: '--font-roboto',
+  display: 'swap',
+});
+
+const robotoSlab = Roboto_Slab({
+  subsets: ['latin'],
+  weight: ['700', '800'],
+  variable: '--font-roboto-slab',
+  display: 'swap',
+});
 
 const siteUrl = 'https://smoothconvert.vercel.app';
 
@@ -119,18 +134,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={cn(roboto.variable, robotoSlab.variable)} suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
-          rel="stylesheet"
-        />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@700&display=swap"
-          rel="stylesheet"
-        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}

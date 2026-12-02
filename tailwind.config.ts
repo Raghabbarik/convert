@@ -17,9 +17,10 @@ const config: Config = {
     },
     extend: {
       fontFamily: {
-        body: ['Roboto', 'sans-serif'],
-        headline: ['Roboto Slab', 'serif'],
-        logo: ['Roboto Slab', 'serif'],
+        sans: ['var(--font-roboto)', 'Roboto', 'sans-serif'],
+        body: ['var(--font-roboto)', 'Roboto', 'sans-serif'],
+        headline: ['var(--font-roboto-slab)', 'Roboto Slab', 'serif'],
+        logo: ['var(--font-roboto-slab)', 'Roboto Slab', 'serif'],
       },
       colors: {
         border: 'hsl(var(--border))',
